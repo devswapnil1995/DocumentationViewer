@@ -1,1389 +1,815 @@
-- `ref`, `out`, `in` parameters
-- Nullable Reference Types
-- Records (`record` vs `class` vs `struct`)
-- Pattern Matching (switch expressions, `is`, `when`)
-- Generics Constraints
-- Delegates, Events, Func/Action/Predicate
-- Extension Methods
-- `Span<T>`, `Memory<T>` (performance-focused topics)
-- Init-only properties, required members (C# 11+)
-
-----
-
-## ref, out, in parameters
-
-> `ref`, `out`, and `in` are all about **passing arguments by reference**, but they have different contracts.
-
-The easiest interview mental model is:
-
-**`ref` = read + write**
-
-**`out` = write only / must be assigned**
-
-**`in` = read only** 
-
-> `ref` is for an existing value that the method needs to read and modify. `out` is for a value that the method is responsible for producing, commonly used in Try-pattern APIs such as `TryParse`. `in` is for read-only reference access, mainly when working with larger value types where avoiding a copy is beneficial. In normal cases, I prefer regular parameters and return values because they're simpler and clearer.
-
-**ref:**
-
-- The `ref` is a keyword in C# which is used for the passing the arguments by a reference
-- We can say that if any changes made in this argument in the method will reflect in that variable when the control return to the calling method.
-- The ref parameter does not pass the property.
-- It is necessary the parameters should initialize before it pass to ref.
-- It is not necessary to initialize the value of a parameter before returning to the calling method.
-- The passing of value through ref parameter is useful when the called method also need to change the value of passed parameter.
-- When ref keyword is used the data may pass in bi-directional.
-
-**out:**
-
-- The `out` is a keyword in C# which is used for the passing the arguments to methods as a reference type. It is generally used when a method returns multiple values. The out parameter does not pass the property.
-- It is not necessary to initialize parameters before it pass to out.
-- It is necessary to initialize the value of a parameter before returning to the calling method.
-- The declaring of parameter through out parameter is useful when a method return multiple values.
-- When out keyword is used the data only passed in unidirectional.
-
-**in:**
-
-- Pass the argument by reference, but the method cannot modify it.
-- I only need to read this value. Don't give me a writable copy; give me read-only reference access
-
+## 1. `ref`, `out`, `in` Parameters
+ 
+**Core idea:** by default, C# passes arguments **by value** (a copy of the variable). `ref`, `out` and `in` pass **by reference**, so the method works with the caller's variable itself. They differ in their **contract**.
+ 
+| Keyword | Caller must initialize before call? | Method must assign before returning? | Method may modify? | Typical use |
+| --- | --- | --- | --- | --- |
+| `ref` | ✅ Yes | ❌ No | ✅ Read + write | Modify an existing variable (swap, in-place update) |
+| `out` | ❌ No | ✅ **Yes, on every path** | ✅ Write (must assign) | Method *produces* a value (`TryParse`) |
+| `in` | ✅ Yes | ❌ No | ❌ Read-only | Avoid copying large structs |
+ 
+> **Interview answer:** "`ref` is for an existing value the method reads and modifies. `out` is for a value the method must produce, like in `TryParse`. `in` is read-only reference access, mainly to avoid copying large structs. Normally I prefer plain parameters and return values (or tuples) because they're simpler."
+ 
+```csharp
+// ref: read + write
+void Increment(ref int x) => x++;
+int n = 5;
+Increment(ref n);                 // n == 6 (n had to be initialized)
+ 
+// out: produce a value
+bool TryGetAge(string text, out int age)
+{
+    if (int.TryParse(text, out age) && age >= 0) return true;
+    age = 0;                      // compiler forces assignment on every path
+    return false;
+}
+ 
+if (TryGetAge("42", out var years))   // inline declaration (C# 7)
+    Console.WriteLine(years);
+ 
+int.TryParse("abc", out _);           // discard when you don't need the value
+ 
+// in: read-only reference
+public readonly struct Matrix4 { /* many fields */ }
+double Trace(in Matrix4 m) { /* m cannot be reassigned or modified */ return 0; }
 ```
-             Do I need special parameter semantics?
-                          │
-                ┌─────────┴─────────┐
-                │                   │
-               NO                  YES
-                │                   │
-          Normal parameter          ↓
-                            What do I need?
-                                  │
-            ┌─────────────────────┼────────────────────┐
-            ↓                     ↓                    ↓
-   Modify existing         Produce a value       Read only,
-   caller variable?        for the caller?       avoid copying?
-            │                     │                    │
-           ref                   out                  in
+ 
+**Rules and details**
+ 
+- The call site must also write `ref` / `out` (explicit intent). For `in` the keyword at the call site is **optional**.
+- **Properties cannot be passed** by `ref`/`out`/`in` (they aren't variables). Fields, locals and array elements can.
+- `async` methods and iterators (`yield`) **cannot** have `ref`/`out`/`in` parameters.
+- Overloads may differ by `ref` vs `out` vs by-value from each other only in limited ways (you can't overload on `ref` vs `out` alone).
+- For `in` with a **non-readonly struct**, the compiler may make a **defensive copy** to protect the struct from mutation, which defeats the purpose. Use `readonly struct` with `in`.
+- Related: `ref` locals and `ref` returns (`ref int Find(int[] a)`), and `ref readonly`.
+ 
+**The classic trap: reference types passed by value**
+ 
+```csharp
+void Mutate(Person p)        { p.Name = "X"; }            // caller SEES the change
+void Reassign(Person p)      { p = new Person("New"); }   // caller does NOT see it
+void Reassign(ref Person p)  { p = new Person("New"); }   // caller DOES see it
 ```
-
-[Take me to github for Ref-Out-In Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/RefOutInExample.cs)
-
-----------------------------------
-----------------------------------
-
-## Nullable Reference Types
-
-- In C#, value types (like int, float, bool) normally cannot store null. To solve this, C# 2.0 introduced nullable types using System.Nullable<T>, which let value types hold either their normal range of values or null
-- The main use of nullable type is in database applications. Suppose, in a table a column required null values, then you can use nullable type to enter null values.
-- Nullable type is also useful to represent undefined value.
-- You can also use Nullable type instead of a reference type to store a null value.
-- You cannot directly access the value of the Nullable type. You have to use GetValueOrDefault() method to get an original assigned value if it is not null. You will get the default value if it is null. The default value for null will be zero.
-
-[Take me to github for Nullable Reference Types Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/NullableReferenceTypesExample.cs)
-
+ 
+Passing a reference type by value copies the **reference**. You can mutate the object, but reassigning the parameter only changes the local copy. You need `ref` to change the caller's variable.
+ 
+**Decision guide**
+ 
+```text
+Do I need special parameter semantics?
+ ├─ No  → normal parameter / return value (or a tuple)
+ └─ Yes → What do I need?
+        ├─ Modify the caller's existing variable → ref
+        ├─ Produce a value for the caller        → out
+        └─ Read only, avoid copying a big struct → in
+```
+ 
+**Modern alternative to `out`:** return a tuple, `(bool ok, int age) TryGetAge(...)`, or a record. `out` still wins for the Try-pattern.
+ 
+[Ref / Out / In example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/RefOutInExample.cs)
+ 
 ---
-
-## record vs class vs struct
-
-> A class is a reference type generally used when object identity matters. A record is also a reference type but provides value-based equality and is convenient for immutable data models and DTOs. A struct is a value type and is suitable for small value-like objects. A record struct combines value-type semantics with record features such as concise declarations, value equality, and with expressions.
-
-
+ 
+## 2. Nullable Types: Value (`int?`) vs Reference (`string?`)
+  
+### 2.1 Nullable value types: `Nullable<T>` (C# 2)
+ 
+Value types can't hold `null`; `Nullable<T>` (written `T?`) lets them.
+ 
+```csharp
+int? age = null;
+ 
+age.HasValue;               // false
+age.GetValueOrDefault();    // 0  (default(int)); or pass your own: GetValueOrDefault(18)
+age ?? 18;                  // 18 (null-coalescing)
+// age.Value                // ❌ throws InvalidOperationException when null
+```
+ 
+- Use cases: optional DB columns, "not provided yet", optional parameters/DTO fields.
+- `.Value` is the direct access; it **throws** if null. `GetValueOrDefault()` returns `default(T)` (0 for numbers, `false` for bool).
+- Boxing a nullable boxes either `null` or the underlying `T` (never a boxed `Nullable<T>`).
+- A `struct` generic constraint does **not** accept `int?`.
+ 
+### 2.2 Nullable reference types, NRT (C# 8)
+ 
+Reference types **could always be null**. NRT is a **compile-time static analysis** feature: it adds *warnings* when you might dereference null. It does **not** change runtime behaviour; `string` and `string?` are the same CLR type.
+ 
+```csharp
+#nullable enable                  // or <Nullable>enable</Nullable> in .csproj (default in modern templates)
+ 
+string name = null;               // ⚠️ warning: null assigned to non-nullable
+string? nickname = null;          // ✅ explicitly nullable
+ 
+Console.WriteLine(nickname.Length);          // ⚠️ possible null dereference
+ 
+if (nickname is not null)
+    Console.WriteLine(nickname.Length);      // ✅ flow analysis knows it's non-null
+ 
+int len   = nickname?.Length ?? 0;           // null-conditional + null-coalescing
+nickname ??= "guest";                        // assign if null
+int forced = nickname!.Length;               // null-forgiving: "trust me" (use sparingly)
+```
+ 
+| Operator / feature | Meaning |
+| --- | --- |
+| `T?` on reference type | "May be null" annotation |
+| `?.` | Null-conditional access |
+| `??` / `??=` | Default if null / assign if null |
+| `!` | Null-forgiving: suppress the warning (no runtime effect) |
+| `[NotNullWhen(true)]`, `[MaybeNull]` … | Attributes to teach the analyzer about your APIs |
+| `ArgumentNullException.ThrowIfNull(x)` | Runtime guard for public APIs |
+ 
+> **Interview answer:** "`int?` is `Nullable<T>`, a real struct that adds null to a value type. Nullable reference types are a compiler feature from C# 8 that annotates intent and warns about possible null dereferences; there's no runtime difference between `string` and `string?`. I enable it project-wide and treat warnings as errors for new code."
+ 
+**Traps**
+ 
+- NRT warnings don't stop code from compiling or running (unless warnings are errors), and external data (JSON, DB, reflection) can still put `null` into "non-nullable" properties.
+- `!` hides bugs, so don't use it to silence warnings reflexively.
+- Don't confuse `?` on value types (changes the actual type) with `?` on reference types (annotation only).
+ 
+[Nullable Reference Types example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/NullableReferenceTypesExample.cs)
+ 
+---
+ 
+## 3. `record` vs `class` vs `struct`
+ 
+> **Interview answer:** "A class is a reference type for objects with identity. A record (a `record class`) is also a reference type but gives value-based equality, `ToString`, deconstruction and `with` expressions for free, which suits immutable data like DTOs and events. A struct is a value type for small value-like data. A `record struct` combines value-type semantics with the record features."
+ 
 ```text
                      C# Types
                         │
           ┌─────────────┴─────────────┐
-          │                           │
-    Reference types              Value types
-          │                           │
-    ┌─────┴─────┐                     │
-    │           │                     │
-  class     record class         struct
-              │
-          record struct
+    Reference types               Value types
+      │         │                      │
+    class   record (class)          struct
+                                       │
+                                  record struct
 ```
-
-```
-class
-→ Reference type
-→ Identity/object oriented
-
-record
-→ Reference type
-→ Data + value equality
-
-struct
-→ Value type
-→ Small values
-
-record struct
-→ Value type
-→ Small values + record features
-```
-
-
-| Feature | `class` | `record class` | `struct` | `record struct` |
+ 
+`record` on its own means `record class`. Records came in **C# 9**; `record struct` in **C# 10**.
+ 
+| Feature | `class` | `record` (class) | `struct` | `record struct` |
 | --- | --- | --- | --- | --- |
-| Reference/value | Reference | Reference | Value | Value |
+| Kind | Reference | Reference | Value | Value |
 | Identity-oriented | ✅ | Usually ❌ | ❌ | ❌ |
-| Value equality by default | ❌ | ✅ | Value equality semantics | ✅ |
+| `==` / `Equals` by default | Reference | **Value (members)** | `Equals` works by value but is slow (reflection-based); **`==` doesn't compile** unless you define it | **Value, generated, fast; `==` works** |
 | Assignment copies | Reference | Reference | Value | Value |
-| `with` expression | ❌ | ✅ | ❌ | ✅ |
-| Inheritance | ✅ | ✅ | ❌ class inheritance | ❌ class inheritance |
-| Good for entities | ✅ | Sometimes | Usually ❌ | Usually ❌ |
-| Good for DTO/data | Sometimes | ✅ | Sometimes | ✅ |
-| Typical mutability | Mutable | Often immutable | Often immutable/small | Often immutable-ish |
-
-use a **class for identity**, a **record for data/value-oriented reference types**, and a **struct or record struct for small value types where copying should produce an independent value.**
-
+| `with` expression | ❌ | ✅ | ✅ (C# 10) | ✅ |
+| Inheritance | ✅ | ✅ (records only from records) | ❌ (no class inheritance, can implement interfaces) | ❌ (same) |
+| Generated `ToString`, deconstruct | ❌ | ✅ (positional) | ❌ | ✅ (positional) |
+| Typical mutability | Mutable | Often immutable | Prefer immutable | Prefer `readonly record struct` |
+| Good for | Entities, services | DTOs, API models, commands, events | Small values (`Point`) | `Money`, `Coordinate` |
+ 
 | Type | Use when | Example |
 | --- | --- | --- |
-| **`class`** | Entity has **identity**, lifecycle, mutable/complex state, inheritance | `Customer`, `Order`, `BankAccount` |
-| **`struct`** | Small value where **copying should create an independent value** | `Point`, `Coordinate`, `Temperature` |
-| **`record`** | Data/value-oriented object where **value equality** is useful; often immutable | DTOs, API responses, commands, events |
-| **`record struct`** | Small value type where you also want **record-style value equality / `with`** | `Money`, `Point`, `Coordinate` |
-
-
-### Key Characteristics of Records
+| `class` | Identity, lifecycle, mutable/complex state, inheritance | `Customer`, `Order`, EF entities |
+| `struct` | Small value where copying should create an independent value | `Point`, `Temperature` |
+| `record` | Data-centric object where value equality helps; often immutable | DTOs, API responses, commands, events |
+| `record struct` | Small value type needing record features | `Money`, `Coordinate` |
  
-**1. Immutability by Default**
- 
-Records are designed to be immutable. Use `init` accessors instead of `set`.
+### Record features
  
 ```csharp
-public record Person(string Name, int Age);
+public record Person(string Name, int Age);        // positional record: ctor + init properties + Deconstruct
  
-// Usage
-var person = new Person("Alice", 30);
-// person.Name = "Bob";  // ❌ ERROR: init-only property cannot be set
+var p1 = new Person("Alice", 30);
+var p2 = new Person("Alice", 30);
  
-// Must create new instance with 'with' expression
-var updatedPerson = person with { Name = "Bob" };
+Console.WriteLine(p1 == p2);                       // True  (value equality)
+Console.WriteLine(ReferenceEquals(p1, p2));        // False (still two objects)
+Console.WriteLine(p1);                             // Person { Name = Alice, Age = 30 }
+ 
+var p3 = p1 with { Name = "Bob" };                 // non-destructive mutation: a modified copy
+var (name, age) = p1;                              // deconstruction (positional records)
 ```
  
-**2. Value-Based Equality**
+**Details that interviewers probe**
  
-Records use structural equality (comparing property values), not reference equality.
+1. **Immutable by convention, not by magic.** Positional records get `init`-only properties. A record with `{ get; set; }` properties is perfectly mutable.
+2. **Equality is shallow.** It compares each member with `Equals`. If a member is a `List<T>`, two records with *different list objects holding the same items* are **not equal**.
+3. **`with` makes a shallow copy** (via a compiler-generated copy constructor), then applies the initializers.
+4. **Inheritance:** `record Student(string Name, int Age, string School) : Person(Name, Age);`. Equality also checks the runtime type, so a `Person` never equals a `Student`.
+5. **`record struct`:** positional properties are *mutable* unless you write `readonly record struct`. Prefer the readonly form.
+6. **Entities:** EF Core entities usually have identity and mutation, so a `class` is normally the better fit than a record, though records work for value objects.
  
 ```csharp
-public record Person(string Name, int Age);
- 
-// Value-based equality
-var person1 = new Person("Alice", 30);
-var person2 = new Person("Alice", 30);
- 
-Console.WriteLine(person1 == person2);  // ✅ TRUE (value-based)
-Console.WriteLine(ReferenceEquals(person1, person2)); // FALSE (different references)
- 
-// Compare with class
-public class PersonClass
-{
-    public string Name { get; set; }
-    public int Age { get; set; }
-}
- 
-var classP1 = new PersonClass { Name = "Alice", Age = 30 };
-var classP2 = new PersonClass { Name = "Alice", Age = 30 };
- 
-Console.WriteLine(classP1 == classP2);  // ❌ FALSE (reference-based)
+public readonly record struct Money(decimal Amount, string Currency);
 ```
  
-**3. ToString() Override**
+**Class vs struct reminder:** structs are good for small (roughly ≤16 bytes), immutable, short-lived values. Large or frequently copied structs hurt performance.
  
-Records automatically override ToString() to display properties.
+[Type Kinds example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/TypeKindsExample.cs)
+ 
+---
+ 
+## 4. Pattern Matching (`is`, `switch` expressions, `when`)
+ 
+> **Interview answer:** "Pattern matching lets me test a value's type, constant value, shape or properties and extract parts of it in one expression. `is` tests a pattern, `switch` expressions map patterns to results, and `when` adds an extra boolean guard."
+ 
+**Evolution (good to know, since interviewers ask "since which version?")**
+ 
+| Version | Added |
+| --- | --- |
+| C# 7 | Type pattern (`is int n`), constant pattern, `case ... when`, `var` pattern |
+| **C# 8** | **Switch expressions**, property patterns, tuple and positional patterns |
+| C# 9 | Relational (`< >`), logical (`and`, `or`, `not`), `is not null`, parenthesized patterns |
+| C# 10 | Extended property patterns (`Customer.IsVip: true`) |
+| C# 11 | **List patterns** (`[1, 2, ..]`), slice patterns |
+ 
+> ⚠️ Switch expressions are from **C# 8 (2019)**, not ".NET 10".
+ 
+### Old vs new
  
 ```csharp
-public record Person(string Name, int Age);
- 
-var person = new Person("Alice", 30);
-Console.WriteLine(person);  
-// Output: Person { Name = Alice, Age = 30 }
-```
- 
-**4. Copy Constructor (with expression)**
- 
-Use `with` to create a new instance with modified properties.
- 
-```csharp
-public record Person(string Name, int Age, string Email);
- 
-var person1 = new Person("Alice", 30, "alice@example.com");
- 
-// Create modified copy
-var person2 = person1 with { Name = "Bob" };
-var person3 = person1 with { Age = 31, Email = "alice@newdomain.com" };
- 
-// Original unchanged
-Console.WriteLine(person1.Name);  // Alice
-Console.WriteLine(person2.Name);  // Bob
-Console.WriteLine(person3.Age);   // 31
-```
- 
-**5. Deconstruction**
- 
-Records can be deconstructed into their properties.
- 
-```csharp
-public record Person(string Name, int Age, string Email);
- 
-var person = new Person("Alice", 30, "alice@example.com");
- 
-// Deconstruct
-var (name, age, email) = person;
-Console.WriteLine($"{name}, {age}, {email}");
-// Output: Alice, 30, alice@example.com
-```
- 
-**When to Use Records**
- 
-| Scenario | Use | Reason |
-|----------|-----|--------|
-| DTOs | ✅ | Perfect for data transfer |
-| API Request/Response | ✅ | Immutable, easy serialization |
-| Configuration | ✅ | Immutable, value-based equality |
-| Domain entities | ✅ | With business logic methods |
-| Small data structures | ✅ Record struct | Stack allocation, performance |
-| Mutable objects | ❌ | Use class instead |
-| Complex hierarchies | ⚠️ | Works but consider class |
-
-[Take me to github for Type Kinds Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/TypeKindsExample.cs)
-
-------------
-------------
-
-## Pattern matching (switch expressions, `is`, `when`)
-
-> Pattern matching in C# allows us to test an object's type, value, or properties and optionally extract values. `is` is commonly used to match a pattern in an expression, while `when` adds an additional condition to a switch pattern.
-
-**`switch expressions`**
-- Switch expression in c# introduced after .NET 10
-- They are a more concise, readable and expressive way to handle multiple conditional branches compared to the traditional switch statement.
-- Switch expressions can return values directly, making them suitable for assignments, return statements or inline logic.
-
-It differs from the traditional switch statement in the following ways:
-- Returns a value directly.
-- Uses expression syntax instead of statements.
-- Eliminates the need for break or return in each branch.
-- Supports pattern matching, including type patterns, property patterns and relational patterns.
-
-**When to Use Switch Expressions**
-- When you need a concise value-based mapping from an input.
-- When using pattern matching for cleaner and more readable code.
-- When you want to avoid fall-through bugs common in switch statements.
-
-```
-Suppose you have:
-
 object value = 100;
-
-Old approach:
-
-if (value is int)
-{
-    int number = (int)value;
-
-    if (number > 50)
-    {
-        Console.WriteLine("Greater than 50");
-    }
-}
-
-Pattern matching:
-
-if (value is int number && number > 50)
-{
-    Console.WriteLine("Greater than 50");
-}
-
-Or using switch + when:
-
+ 
+// Old
+if (value is int) { int number = (int)value; if (number > 50) Console.WriteLine("> 50"); }
+ 
+// Pattern matching: test + cast + condition in one
+if (value is int n && n > 50) Console.WriteLine("> 50");
+```
+ 
+### Switch statement with `when`
+ 
+```csharp
 switch (value)
 {
-    case int number when number > 50:
-        Console.WriteLine("Greater than 50");
-        break;
-
-    case int number:
-        Console.WriteLine("50 or less");
-        break;
-
-    default:
-        Console.WriteLine("Not an integer");
-        break;
+    case int n when n > 50: Console.WriteLine("Greater than 50"); break;
+    case int:               Console.WriteLine("50 or less");      break;
+    default:                Console.WriteLine("Not an integer");  break;
 }
 ```
-
-[Take me to github for Switch Expression Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/SwitchExpressionExample.cs)
-
-------------
-------------
-
-## Generic Constraints
-
-- In C#, Generics allow classes, methods, interfaces and delegates to work with any data type. 
-- However, sometimes you may want to restrict the type of arguments that can be passed to a generic type. This is where constraints come in.
-- Generic constraints specify requirements for the type parameters in generics, ensuring only suitable types are used.
-
-```csharp
-class ClassName<T> where T : constraint{
-    // members using T
-}
-```
-
-**Why Use Constraints**
-Without constraints, a generic type can accept any type. Constraints help in:
-
-1. **Restricting types:** Limit type parameters to reference types, value types or specific classes/interfaces.
-2. **Enabling functionality:** Allow use of certain members or constructors of the type parameter.
-3. **Improving type safety:** Prevent invalid type substitutions at compile-time.
-
-### Types of Constraints in C#
-
-#### 1. where T : struct
-
-- Restricts T to value types (like int, double, bool, or user-defined struct).
-- Cannot be null.
-- Cannot be used with nullable value types (int?, double?).
-
-```csharp
-class ValueContainer<T> where T : struct
-{
-    public T Data { get; set; }
-}
-```
-
-> *Use this when you want to ensure the generic type is always a non-nullable value type.*
-
-
-#### 2. where T : class
-
-- Restricts T to reference types (class, interface, delegate, array).
-- Allows null values.
-
-```csharp
-class ReferenceContainer<T> where T : class
-{
-    public T Data { get; set; }
-}
-```
-
-> *Useful when designing classes that should work only with objects and not primitive/value types.*
  
-
-#### 3. where T : new()
-
-- Restricts T to types that have a public parameterless constructor.
-- Must appear last when combining multiple constraints.
-
-```csharp
-class Factory<T> where T : new()
-{
-    public T CreateInstance()
-    {
-        return new T(); // Safe to create instance
-    }
-}
-```
-
-> *Helpful when you want to instantiate objects of type T inside the generic class.*
+### Switch expression
  
-
-#### 4. where T : BaseClassName
-
-- Restricts T to types that inherit from a specific base class.
-- Allows access to members of the base class inside the generic class.
-
 ```csharp
-class Animal { }
-class Dog : Animal { }
-
-class AnimalContainer<T> where T : Animal
+string Describe(object o) => o switch
 {
-    public T Data { get; set; }
-}
+    null                  => "null",
+    int n when n > 50     => "big int",
+    int                   => "small int",
+    string { Length: 0 }  => "empty string",      // property pattern
+    string s              => $"string: {s}",
+    _                     => "something else"     // discard = default arm
+};
 ```
-
-Ensures only classes derived from Animal (like Dog) can be used as type arguments.
-
-#### 5. where T : InterfaceName
-
-- Restricts T to types that implement a specific interface.
-- Enables calling interface methods on the generic parameter.
-
+ 
+**Relational + logical patterns**
+ 
 ```csharp
-interface IShape
+string Category(int age) => age switch
 {
-    void Draw();
-}
-
-class ShapeContainer<T> where T : IShape
-{
-    public void Render(T shape)
-    {
-        shape.Draw();
-    }
-}
+    < 13               => "child",
+    >= 13 and < 20     => "teen",
+    >= 20 and < 65     => "adult",
+    _                  => "senior"
+};
 ```
-
-Ensures all type arguments follow a specific contract.
-
-#### 6. Multiple Constraints
-
-- More than one constraint can be applied using a comma.
-- **Example:** Restrict T to be a reference type and must have a parameterless constructor.
-
+ 
+**Property, tuple and list patterns**
+ 
 ```csharp
-class Sample<T> where T : class, new()
+bool IsBigVipOrder(Order o) => o is { Total: > 1000, Customer.IsVip: true };
+ 
+string Move((int x, int y) p) => p switch
 {
-    public T Create()
-    {
-        return new T();
-    }
-}
+    (0, 0)       => "origin",
+    (_, 0)       => "on X axis",
+    (0, _)       => "on Y axis",
+    _            => "elsewhere"
+};
+ 
+int[] data = { 1, 2, 3, 4 };
+if (data is [1, _, .., 4]) Console.WriteLine("starts with 1, ends with 4");
 ```
-
-Common in factory patterns where you want reference types that can be instantiated.
-
-#### 7. Constraints on Multiple Type Parameters
-
-Each type parameter can have its own constraint.
-
+ 
+**Rules and traps**
+ 
+- Switch expressions **return a value**, need **no `break`**, and have no fall-through.
+- Arms are evaluated **top to bottom**; an unreachable arm (already covered above) is a compile error.
+- If no arm matches, you get a warning (non-exhaustive) and a `SwitchExpressionException` at runtime. Add `_` or cover all cases.
+- `is not null` is the idiomatic null check (it can't be fooled by an overloaded `==`).
+- `when` works in both `switch` statements and expressions.
+ 
+[Switch Expression example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/SwitchExpressionExample.cs)
+ 
+---
+ 
+## 5. Generic Constraints
+ 
+**Core idea:** generics let one class/method work with many types. A **constraint** (`where T : ...`) tells the compiler what a type argument must be or support, so you get **compile-time safety** and can use members of `T`.
+ 
 ```csharp
-class Sample<T1, T2>
+class Repository<T> where T : class, IEntity, new() { }
+```
+ 
+| Constraint | Meaning | Gives you |
+| --- | --- | --- |
+| `where T : struct` | Non-nullable **value type** (not `int?`) | Value semantics guaranteed |
+| `where T : class` | **Reference type** (with NRT: non-nullable; `class?` allows null) | Null checks, reference semantics |
+| `where T : notnull` | Non-nullable type (value or reference) | Safer dictionary keys, etc. |
+| `where T : unmanaged` | Struct with no reference-type fields | Interop, `stackalloc`, `Span<T>` |
+| `where T : new()` | Public **parameterless constructor** | `new T()` |
+| `where T : BaseClass` | `T` is that class **or derives from it** | Access base members |
+| `where T : IInterface` | `T` implements the interface | Call interface members |
+| `where T : U` | `T` derives from another type parameter `U` | Relationship between type params |
+| `where T : default` | Disambiguates overrides with unconstrained `T` | Rare |
+| `where T : allows ref struct` | (C# 13) Permits `Span<T>`-like types as `T` | Modern high-performance generics |
+ 
+**Ordering rule:** primary constraint first (`class` / `struct` / `notnull` / `unmanaged` / base class), then interfaces, then **`new()` last**.
+ 
+```csharp
+class ValueBox<T> where T : struct { public T Data { get; set; } }
+ 
+class Factory<T> where T : class, new()
+{
+    public T Create() => new T();
+}
+ 
+interface IShape { void Draw(); }
+ 
+class Renderer<T> where T : IShape
+{
+    public void Render(T shape) => shape.Draw();       // allowed because of the constraint
+}
+ 
+T Max<T>(T a, T b) where T : IComparable<T> => a.CompareTo(b) >= 0 ? a : b;
+ 
+class Pair<T1, T2>
     where T1 : class
     where T2 : struct
-{
-    public T1 RefData { get; set; }
-    public T2 ValData { get; set; }
-}
+{ /* each type parameter has its own where clause */ }
 ```
-
-Ensures fine-grained control when working with multiple generics.
-
-[Take me to github for Generic Constraints Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/GenericConstraintsExample.cs)
-
-------------
-------------
-
-## Delegates, Events, Func/Action/Predicate
-
-### Delegate:
-
-> A delegate is a type-safe function pointer or callback mechanism. It defines the signature of methods it can reference. It holds a reference to a method with a specific signature and return type.
-
-
-- A delegate defines the signature of methods it can point to.
-- It can reference both static and instance methods.
-- Delegates are type-safe, meaning the method signature must match the delegate declaration.
-- They are the foundation of events and anonymous functions in C#.
-
-**When to Use Delegates**
-
-- For implementing callbacks.
-- For handling events.
-- For writing flexible, reusable code where behavior can be passed as parameters.
-- For functional-style programming with LINQ and lambdas.
-
-```csharp
-  [modifier] delegate [return_type] [delegate_name]([parameter_list]);
-```
-
-- **modifier:** Defines the accessibility of the delegate (public, private, internal, etc.). It is optional.
-- **delegate:** The keyword used to declare a delegate.
-- **return_type:** The type of value returned by the methods referenced by the delegate (can also be void).
-- **delegate_name:** The identifier you assign to the delegate.
-- **parameter_list:** Defines the parameters the delegate requires. The methods assigned must match this list exactly.
-
-**Multicasting of a Delegate:**
-
-> A multicast delegate can point to multiple methods. When invoked, all methods are called in order.
-
-**Properties:**
-
-- Delegates are combined and when you call a delegate then a complete list of methods is called.
-- All methods are invoked in the order they were added to the delegate (invocation order).
-- '+' or '+=' Operator is used to add the methods to delegates.
-- '–' or '-=' Operator is used to remove the methods from the delegates list.
-
-[Take me to github for Delegate Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/DelegateExample.cs)
-
-
-### Events:
-
-> An event is a wrapper around a delegate that provides encapsulation. It allows publishers to raise notifications and subscribers to respond.
-
-- An event is a mechanism for sending notifications from one object to another. It is declared in a class and is triggered when a specific action happens.
-- Events rely on delegates to point to the method that will handle the occurrence.
-
-**Key points**
-
-- Events are declared using delegates.
-- The event keyword restricts delegate access, allowing only subscription (+=) and unsubscription (-=) from outside the class, while only the declaring class can raise (invoke) the event.
-- Events support loose coupling between components.
-
-**Event Handler**
-
-An event handler is a method that responds to an event. It contains the code to be executed when the event is raised. Event handlers are usually void methods with two parameters:
-
-- The sender (object that raised the event).
-- Event data (information about the event, derived from EventArgs).
-
-**Important Notes**
-
-- Use EventHandler and EventHandler<TEventArgs> whenever possible instead of custom delegates.
-- Always check for null (?.Invoke) before invoking events to avoid exceptions.
-- Events promote encapsulation because they can only be raised by the declaring class or its derived classes (typically through protected methods).
-- Multiple subscribers can listen to the same event.
-
-[Take me to github for Event Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/EventExample.cs)
-
-In order to get rid of all the first steps, we can directly use Func, Action, or Predicate delegates.
-
-1. The Func delegate takes zero, one or more input parameters, and returns a value (with its out parameter).
-2. The action takes zero, one or more input parameters, but does not return anything.
-3. Predicate is a special kind of Func. It represents a method that contains a set of criteria mostly defined inside an if condition and checks whether the passed parameter meets those criteria or not.
-
-| Delegate | Return type | Typical use |
-| --- | --- | --- |
-| `Func<T, TResult>` | `TResult` | Calculate / transform / get a result |
-| `Predicate<T>` | `bool` | Test/filter something |
-| `Action<T>` | `void` | Perform an operation |
-
-**1. Use `Func` when you need a RESULT**
-
-***Scenario: Calculate salary***
-
-```csharp
-Func<Employee,decimal> calculateSalary = employee => employee.BasicSalary + employee.Bonus;
-```
-
-Use it:
-
-```csharp
-decimal salary = calculateSalary(employee);
-```
-
-Think:
-
-```
-Employee
-   ↓
- Func
-   ↓
-Salary
-```
-
-***Other scenarios***
-
-```
-Price → discounted price
-Employee → salary
-Order → total
-String → string length
-Product → product name
-```
-
-Whenever your question is:
-
-> "Give me something back." Think **`Func`**.
-
-
-**2. Use `Predicate` when you're asking a YES/NO question**
-
-***Scenario: Is employee active?***
+ 
+**Modern: generic math.** Static abstract interface members (C# 11) let you constrain on operators:
  
 ```csharp
-Predicate<Employee> isActive = employee => employee.IsActive;
-```
-
-Result:
-
-```csharp
-bool result = isActive(employee);
-```
-
-You get:
-```
-true / false
-```
-
-***Other scenarios***
-```
-Is user logged in?
-Is order valid?
-Is product in stock?
-Is age greater than 18?
-Is number even?
-```
-
-Whenever your question is:
-
-> "Is this true?"
-
-Think **`Predicate`**.
-
-**3. Use `Action` when you want to DO something**
-
-***Scenario: Log a message***
-
-```csharp
-Action<string> log = message => Console.WriteLine(message);
-```
-
-Usage:
-
-```csharp
- log("Order completed");
-```
-
-There is no return value.
-
-***Other scenarios***
-
-```
-Send email
-Write log
-Print something
-Update UI
-Publish event
-Save something
-Notify user
-```
-
-Whenever your question is:
-
-> "Perform this operation."
-
-Think **`Action`**.
-
-**4. Scenario: Filtering → `Func<T, bool>`**
-
-***This is where you need to know something important.***
-
-You might think:
-
-```csharp
-Predicate<Employee>
-```
-
-is always used for filtering. But LINQ's `Where()` actually expects a:
-
-```csharp
-    Func<T,bool>
-```
-
-Example:
-
-```csharp
-var activeEmployees = employees.Where(e => e.IsActive);
-```
-
-Conceptually:
-```
-Employee
-   ↓
-Func<Employee, bool>
-   ↓
-true / false
-   ↓
-Where keeps it
-```
-
-So in **LINQ**, you'll commonly use:
-
-```csharp
-Func<T,bool>
-```
-
-rather than explicitly declaring `Predicate<T>`.
-
-
-**5. Scenario: Transforming data → `Func`**
-
-Suppose:
-
-```csharp
-var employees= ...
-```
-
-You want only names:
-
-```csharp
-var names = employees.Select(e=>e.Name);
-```
-
-`Select` needs something like:
-
-```csharp
-Func<Employee,string>
-```
-
-Meaning:
-
-```text
-Employee → string
-```
-
-So:
-
-```csharp
-e=>e.Name
-```
-
-**6. Scenario: Logging → `Action`**
-
-Suppose you want to make your method accept a logging function:
-
-```csharp
-void ProcessOrder(Orderorder,Action<string>logger)
+T Sum<T>(IEnumerable<T> items) where T : INumber<T>
 {
-	logger("Processing order...");
+    T total = T.Zero;
+    foreach (var i in items) total += i;
+    return total;
 }
 ```
-
-Call it:
-
+ 
+**Variance (frequently asked alongside constraints)**
+ 
+- **Covariance (`out T`)**: `IEnumerable<Dog>` can be used as `IEnumerable<Animal>` (read-only producers).
+- **Contravariance (`in T`)**: `Action<Animal>` can be used as `Action<Dog>` (consumers).
+- Works on **generic interfaces and delegates**, not classes.
+ 
+**Why constraints matter:** without them, `T` is effectively `object`, so you can't call `CompareTo`, can't `new T()`, and can't rule out nulls.
+ 
+> **Interview answer:** "Constraints specify what a type argument must be or implement, so the compiler can enforce it and let me use those members inside the generic code. I combine them, like `where T : class, IEntity, new()`, putting `new()` last."
+ 
+[Generic Constraints example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/GenericConstraintsExample.cs)
+ 
+---
+ 
+## 6. Delegates, Events, `Func` / `Action` / `Predicate`
+ 
+### 6.1 Delegates
+ 
+> A **delegate** is a **type-safe reference to a method**: it defines a signature, and any method with a matching signature can be assigned to it.
+ 
 ```csharp
-ProcessOrder(order,message => Console.WriteLine(message));
+public delegate int MathOp(int a, int b);     // declaration
+ 
+int Add(int a, int b) => a + b;
+ 
+MathOp op = Add;                              // method group conversion
+Console.WriteLine(op(2, 3));                  // 5
+op = (a, b) => a * b;                         // lambda
 ```
-
-Why `Action`?
-
-Because the method doesn't need a result from the logger.
-
-It just says:
-
-> "Do something with this message."
-
-**7. Scenario: Notification → `Action`**
-
+ 
+- Can point to **static or instance** methods; also lambdas and anonymous methods.
+- Delegates are **immutable reference types** deriving from `System.MulticastDelegate`.
+- They underpin **events**, **LINQ**, callbacks and async continuations.
+ 
+**Multicast delegates**
+ 
 ```csharp
-voidProcessPayment(Paymentpayment,Action<Payment>notify)
+Action notify = () => Console.WriteLine("Email");
+notify += () => Console.WriteLine("SMS");
+notify += () => Console.WriteLine("Push");
+notify();                  // runs all three, in the order added
+notify -= somePreviouslyAddedHandler;
+```
+ 
+- `+=` adds, `-=` removes.
+- If a multicast delegate **returns a value**, you only get the **last** method's result.
+- If one handler throws, the rest **don't run** unless you invoke them individually (`GetInvocationList()`).
+ 
+**Closure trap (classic)**
+ 
+```csharp
+var actions = new List<Action>();
+for (int i = 0; i < 3; i++) actions.Add(() => Console.WriteLine(i));
+actions.ForEach(a => a());      // prints 3 3 3: lambdas capture the VARIABLE i, not its value
+// Fix: copy into a local inside the loop: int copy = i; ... Console.WriteLine(copy)
+// (foreach loop variables are fresh per iteration since C# 5)
+```
+ 
+[Delegate example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/DelegateExample.cs)
+ 
+### 6.2 Events
+ 
+> An **event** is a delegate-based notification mechanism that **restricts access**: outside code can only **subscribe (`+=`) and unsubscribe (`-=`)**; only the declaring class can **raise** it.
+ 
+**Standard .NET pattern**
+ 
+```csharp
+public class OrderEventArgs : EventArgs
 {
-	// process paymentnotify(payment);
+    public int OrderId { get; }
+    public OrderEventArgs(int orderId) => OrderId = orderId;
 }
-```
-
-The caller decides what notification means:
-
-```csharp
-ProcessPayment(payment,p => SendEmail(p));
-```
-
-or:
-
-```csharp
-ProcessPayment(payment,p => SendSms(p));
-```
-
-or:
-
-```csharp
-ProcessPayment(payment,p=>Console.WriteLine("Payment completed"));
-```
-
-This is a very practical use of `Action`.
-
-**8. Scenario: Business rule → `Predicate` / `Func<T,bool>`**
-
-Suppose your system needs a reusable rule:
-
-```csharp
-Predicate<Employee> canGetBonus = employee => employee.PerformanceScore >= 80;
-```
-
-Then:
-
-```csharp
-if (canGetBonus(employee))
+ 
+public class OrderProcessor
 {
-	GiveBonus(employee);
-}
-```
-
-You can change the rule without changing the method that uses it.
-
-Another example:
-
-```csharp
-Predicate<Product> isAvailable = product => product.Stock>0;
-```
-
-**9. Scenario: Calculation with multiple inputs → `Func`**
-
-```csharp
-Func<decimal,decimal,decimal> calculateTotal=(price,tax) => price+tax;
-```
-
-Usage:
-
-```csharp
-var total=calculateTotal(1000,180);
-```
-
-Think:
-
-```
-price + tax
-     ↓
-   Func
-     ↓
-  total
-```
-
-**10. Scenario: Operation with multiple inputs → `Action`**
-
-Suppose you want to log a user action:
-
-```csharp
-Action<string,DateTime> logAction=
-    (message,time)=>
+    public event EventHandler<OrderEventArgs>? OrderCompleted;       // publisher
+ 
+    protected virtual void OnOrderCompleted(OrderEventArgs e)
+        => OrderCompleted?.Invoke(this, e);                           // null-safe raise
+ 
+    public void Complete(int id)
     {
-	    Console.WriteLine($"{time}: {message}");
-    };
-```
-
-No result.
-
-Therefore:
-
-**`Action`**.
-
-
-**11. Very important: `Predicate<T>` vs `Func<T,bool>`**
-
-These can look almost identical:
-
-```csharp
-Predicate<int> p = x => x >10;
-```
-
-and:
-
-```csharp
-Func<int,bool> f = x= > x > 10;
-```
-
-Both mean:
-
-```
-int → bool
-```
-
-So which should you use?
-
-**Use `Predicate<T>` when you're explicitly modeling a predicate/condition:**
-
-```csharp
-Predicate<User> isAdmin = user => user.Role =="Admin";
-```
-
-**Use `Func<T,bool>` when working with APIs that expect `Func`, especially LINQ:**
-
-```csharp
-users.Where(user => user.IsActive);
-```
-
-In practice, you'll encounter **`Func<T,bool>` much more frequently in LINQ**.
-
-
-**12. Decision tree**
-
-When you're writing a lambda, ask:
-
-```
-             What does my lambda do?
-                       │
-          ┌────────────┼────────────┐
-          ↓            ↓            ↓
-      Returns       true/false    returns
-      a value?       question?    nothing?
-          │            │            │
-          ↓            ↓            ↓
-        Func       Predicate      Action
-```
-
-Examples:
-
-```
-Calculate total       → Func
-Get employee name     → Func
-Convert object        → Func
-
-Is employee active?   → Predicate
-Is order valid?       → Predicate
-Is number even?       → Predicate
-
-Send email            → Action
-Log message           → Action
-Publish event         → Action
-```
-
---------------
---------------
-
-## Extension Methods
-
-> In C#, an extension method is a special kind of static method that allows you to add new methods to an existing type (class, struct or interface) 
-without modifying its source code or creating a derived type. 
-
-- Extension methods are defined in a static class and are marked with the this keyword in their first parameter.
-- It lets you extend the functionality of a type without inheriting from it or modifying the type itself.
-
-```csharp
-public static class ClassName {
-    public static ReturnType MethodName(this TargetType obj, parameters){
-        // method body
+        // ... business logic ...
+        OnOrderCompleted(new OrderEventArgs(id));
     }
 }
-```
-
-***Key Points***
-
-- Must be defined in a static class.
-- Must be declared as a static method.
-- The first parameter must use the this keyword to indicate the type being extended.
-- They provide additional functionality without altering the original type.
-- They are called like instance methods on the target type.
-
-**Example 1: Extension Method on Built-in Type**
-This example shows how to extend a built-in .NET type (string) with a custom method. 
-We will add a WordCount method to count the number of words in a string.
-
-**Example 2: Extension Method on User-defined Class**
-This example extends a user-defined class Student by adding a method PrintResult. 
-The method evaluates whether the student has passed or failed, without modifying the original Student class.
-
-**Example 3: Extension Method on Interface**
-In this example, we extend an interface ILogger. 
-By defining the LogError extension method, every class implementing ILogger automatically gains this additional functionality without needing to redefine it.
-
-***Benefits***
-- Add functionality without modifying original code.
-- Can extend sealed classes (e.g., string, DateTime).
-- Keep code clean and readable.
-- Useful in scenarios like LINQ queries and utility functions.
-
-***Limitations***
-- Cannot override existing methods.
-- Can lead to confusion if overused, especially with similar method names.
-- Extension methods are static methods defined inside a static class, with the first parameter marked using the this keyword.
-
-["Take me to github for Extension Methods Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/ExtensionMethodsExample.cs)
-
-----------------------
-----------------------
-
-## `Span<T>`, `Memory<T>` (performance-focused topics)
-
-**`Span<T>`**
-A **stack-only type** that provides a lightweight, type-safe view over a contiguous sequence of elements in memory. Cannot escape the stack (no heap allocation).
  
-**Introduced in:** C# 7.2
+var processor = new OrderProcessor();
+processor.OrderCompleted += (sender, e) => Console.WriteLine($"Order {e.OrderId} done");   // subscriber
+```
+ 
+**Key points**
+ 
+- Use `EventHandler` / `EventHandler<TEventArgs>` instead of custom delegates.
+- Handler signature: `(object? sender, TEventArgs e)` returning `void`.
+- Raise with `?.Invoke` to avoid `NullReferenceException` when no one subscribed.
+- **Derived classes cannot raise the base's event directly.** That's why the pattern uses a `protected virtual OnXxx` method.
+- **Memory leaks:** a long-lived publisher holds references to subscribers. Unsubscribe (`-=`) or the subscriber can't be garbage collected.
+- Delegate vs event: a public delegate field lets outsiders invoke it and overwrite it with `=`. An `event` blocks both.
+ 
+> **Interview answer:** "An event is an encapsulated delegate. It supports publisher/subscriber loose coupling, where subscribers can only add or remove handlers and only the publisher raises it."
+ 
+[Event example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/EventExample.cs)
+ 
+### 6.3 `Func`, `Action`, `Predicate`: built-in delegates
+ 
+Instead of declaring custom delegate types, use these:
+ 
+| Delegate | Signature | Question it answers |
+| --- | --- | --- |
+| `Func<T, TResult>` | takes 0–16 inputs, **returns `TResult`** (the **last** type argument) | "Give me something back" |
+| `Action<T>` | takes 0–16 inputs, returns **`void`** | "Do something" |
+| `Predicate<T>` | `bool Predicate<T>(T obj)`, one input, returns `bool` | "Is this true?" |
  
 ```csharp
-Span<int> span = new Span<int>(new int[] { 1, 2, 3 });
+Func<Employee, decimal> salary   = e => e.BasicSalary + e.Bonus;     // returns a result
+Func<decimal, decimal, decimal> total = (price, tax) => price + tax;
+Action<string> log               = msg => Console.WriteLine(msg);     // no result
+Action<string, DateTime> logAt   = (m, t) => Console.WriteLine($"{t}: {m}");
+Predicate<Employee> isActive     = e => e.IsActive;                    // bool test
 ```
  
-**`Memory<T>`**
-A **heap-compatible type** that provides a memory-safe view over a contiguous sequence of elements. Can be passed around, stored, and used in async contexts.
- 
-**Introduced in:** C# 7.2
+**`Predicate<T>` is not a "kind of `Func`".** It's a separate delegate type with the same *shape* as `Func<T, bool>`. The two are **not implicitly convertible** to each other.
  
 ```csharp
-Memory<int> memory = new Memory<int>(new int[] { 1, 2, 3 });
+Func<int, bool> f = x => x > 10;
+Predicate<int> p = f;                      // ❌ compile error
+Predicate<int> ok = new Predicate<int>(f); // ✅ wrap explicitly
 ```
  
-- Span<T> and Memory<T> are both zero/low-allocation ways to work with contiguous memory in .NET
-- They are especially useful when performance matters—parsing, serialization, networking, file processing, etc.
-
-
-> `Span<T>` = synchronous/high-performance view
-
-> `Memory<T>` = heap-friendly view that can survive asynchronous operations
-
-###### contiguous
-- Data is stored next to each other in memory, without gaps.
-- Suppose an int takes 4 bytes.
-```csharpe
-    int[] numbers = { 10, 20, 30, 40 };
+**Which one in real code?**
+ 
+- **LINQ** uses `Func`: `Where(Func<T,bool>)`, `Select(Func<T,TResult>)`, `OrderBy(Func<T,TKey>)`, `Any`, `First`, `Sum`.
+- `Predicate<T>` appears in **`List<T>`/`Array`** methods: `Find`, `FindAll`, `Exists`, `RemoveAll`, `TrueForAll`.
+- `Action` appears in `List<T>.ForEach`, `Task.Run(Action)`, callbacks and notification hooks.
+ 
+```csharp
+var active = employees.Where(e => e.IsActive);          // Func<Employee,bool>
+var names  = employees.Select(e => e.Name);             // Func<Employee,string>
+employees.RemoveAll(e => !e.IsActive);                  // Predicate<Employee>
 ```
-Conceptually, memory looks like:
-```csharpe
-Memory Address
-
-1000 → 10
-1004 → 20
-1008 → 30
-1012 → 40
+ 
+**Real-world design patterns with delegates (strategy via parameters)**
+ 
+```csharp
+void ProcessOrder(Order order, Action<string> logger)
+{
+    logger("Processing order...");          // caller decides how logging works
+}
+ 
+void ProcessPayment(Payment payment, Action<Payment> notify)
+{
+    // ... process ...
+    notify(payment);                        // caller decides: email, SMS, console
+}
+ 
+Predicate<Employee> canGetBonus = e => e.PerformanceScore >= 80;   // swappable business rule
 ```
-The elements are next to each other: That's contiguous memory.
+ 
+**Decision tree**
+ 
+```text
+What does my lambda do?
+ ├─ Returns a value      → Func<...>
+ ├─ Answers true/false   → Func<T,bool> (LINQ) or Predicate<T> (List<T>, explicit rule)
+ └─ Returns nothing      → Action<...>
 ```
+ 
+**Other facts**
+ 
+- `async` equivalents: `Func<Task>`, `Func<Task<T>>`.
+- `static` lambdas (C# 9) can't capture variables, which avoids accidental closures and allocations: `Func<int,int> sq = static x => x * x;`.
+ 
+---
+ 
+## 7. Extension Methods
+ 
+> An extension method is a **static method** that is called **as if it were an instance method** of an existing type, without modifying that type or inheriting from it.
+ 
+**Requirements**
+ 
+- Defined in a **non-generic, non-nested static class**.
+- Method is `static`; the **first parameter** is marked **`this`** and is the type being extended.
+- The namespace must be imported (`using`) at the call site.
+ 
+```csharp
+public static class StringExtensions
+{
+    // Example 1: extend a built-in type
+    public static int WordCount(this string text) =>
+        string.IsNullOrWhiteSpace(text)
+            ? 0
+            : text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+}
+ 
+Console.WriteLine("hello big world".WordCount());   // 3
+```
+ 
+```csharp
+// Example 2: extend your own class (without touching its source)
+public static class StudentExtensions
+{
+    public static string PrintResult(this Student s) =>
+        s.Marks >= 40 ? $"{s.Name}: Pass" : $"{s.Name}: Fail";
+}
+ 
+// Example 3: extend an interface (every implementer gets the method)
+public static class LoggerExtensions
+{
+    public static void LogError(this ILogger logger, string message) =>
+        logger.Log($"ERROR: {message}");
+}
+```
+ 
+**How LINQ works:** `Where`, `Select`, `OrderBy` and friends are extension methods on `IEnumerable<T>` in `System.Linq.Enumerable`. That is why you need `using System.Linq;`.
+ 
+**Rules and traps**
+ 
+- **Instance methods win.** If the type has a method with the same signature, the extension is never called.
+- Extensions **cannot access private/protected members**; they only use the public API.
+- They **cannot override** or replace existing methods.
+- Calling on `null` is legal until the method dereferences it, so extensions often include null-handling (`this string? s`).
+- Overuse hurts discoverability and can cause naming collisions.
+- It's **static dispatch**, not polymorphism. Extension methods are not virtual.
+- **C# 14** adds `extension` blocks, which also allow extension *properties* and static members. The classic `this` syntax remains fully valid.
+ 
+**Good uses:** fluent helpers, LINQ-style operators, DI registration (`services.AddMyFeature()`), adding functionality to types you don't own (including sealed ones like `string`).
+ 
+> **Interview answer:** "Extension methods are static methods with a `this` first parameter that I can call like instance methods. They add behaviour without modifying or inheriting the type. They're resolved at compile time, can only use the public API, and instance methods take precedence."
+ 
+[Extension Methods example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/ExtensionMethodsExample.cs)
+ 
+---
+ 
+## 8. `Span<T>` and `Memory<T>`
+ 
+**Core idea:** a **view** (window) over contiguous memory, with **no copying and no allocation of its own**. Used to slice and process data (arrays, strings, stack memory, native memory) without creating new arrays/strings.
+ 
+> **Where they come from:** `Span<T>`/`Memory<T>` are types in `System` (.NET Core 2.1 / `System.Memory`). **C# 7.2** introduced the language support (`ref struct` and safe-by-ref rules) that makes them possible. Your original note said they were "introduced in C# 7.2". That's the language feature, not the types.
+ 
+**Contiguous memory:** elements sit side by side with no gaps.
+ 
+```text
+int[] numbers = { 10, 20, 30, 40 };
+ 
 ┌──────┬──────┬──────┬──────┐
 │  10  │  20  │  30  │  40  │
 └──────┴──────┴──────┴──────┘
- 1000   1004   1008   1012
- ```
-***The problem with normal arrays***
-
-Suppose you have:
-
+ 1000   1004   1008   1012      (illustrative addresses; int = 4 bytes)
+```
+ 
+### The problem
+ 
 ```csharp
 byte[] data = GetData();
-
-byte[] part1 = data[0..100];
-byte[] part2 = data[100..200];
+byte[] part1 = data[0..100];     // ❌ array range = NEW array + copy
 ```
-
-Those slices create **new arrays and copy data**.
-
-If you're processing millions of messages, this can cause:
-
-* More memory allocations
-* More GC pressure
-* More CPU spent copying data
-
-Instead:
-
+ 
+Slicing arrays or `string.Substring` allocates and copies. In hot paths (parsing, networking, serialization), that means GC pressure and CPU time.
+ 
 ```csharp
-Span<byte> part1 = data.AsSpan(0, 100);
+Span<byte> part1 = data.AsSpan(0, 100);    // ✅ a view: no new array, no copy
 Span<byte> part2 = data.AsSpan(100, 100);
 ```
-
-Now `part1` and `part2` are just **views over the original array**.
-
-No new byte array is created.
-
-
-***What exactly is `Span<T>`?***
-
-`Span<T>` is a window/view over a continuous region of memory.
-
-For example:
-
-```text
-Original array
-
-Index:   0   1   2   3   4   5   6   7   8   9
-         └─────────────── byte[] ─────────────────┘
-
-Span<int>
-             └───────┘
-             2       6
-```
-
-Example:
-
+ 
+### `Span<T>`
+ 
 ```csharp
 int[] numbers = { 10, 20, 30, 40, 50 };
-
-Span<int> span = numbers.AsSpan(1, 3);
-
-Console.WriteLine(span[0]); // 20
-Console.WriteLine(span[1]); // 30
-Console.WriteLine(span[2]); // 40
+Span<int> span = numbers.AsSpan(1, 3);     // views 20, 30, 40
+ 
+span[0] = 99;                              // writes THROUGH to the array
+Console.WriteLine(numbers[1]);             // 99
+ 
+Span<byte> buffer = stackalloc byte[256];  // stack memory, no GC allocation
 ```
-
-The span doesn't own the data.
-
-It simply points to:
-
-```text
-numbers
-   ↓
-[10][20][30][40][50]
-     └──────────┘
-        Span
-```
-
-
-**what is `Memory<T>`?**
-
-Imagine a network operation.
-
-```csharp
-Memory<byte> buffer = new byte[4096];
-await stream.ReadAsync(buffer);
-```
-
-After the async operation:
-
-```csharp
-Span<byte> data = buffer.Span;
-Process(data);
-```
-
-
-***`Span<T>` vs `Memory<T>`***
-
-|                         | `Span<T>`            | `Memory<T>`          |
-| ----------------------- | -------------------- | -------------------- |
-| Type                    | `ref struct`         | `struct`             |
-| Stack-only restrictions | Yes                  | No                   |
-| Can be stored in class  | ❌                    | ✅                    |
-| Can cross `await`       | ❌                    | ✅                    |
-| Synchronous processing  | Excellent            | Excellent            |
-| Async processing        | Not directly         | Excellent            |
-| Allocation              | No allocation itself | No allocation itself |
-| Can access array        | Yes                  | Yes                  |
-| `.Span` property        | N/A                  | Yes                  |
-
-A very useful mental model:
-
-```text
-Memory<T>
-   │
-   │ .Span
-   ↓
-Span<T>
-```
-
-You can convert:
-
-```csharp
-Memory<byte> memory = new byte[1000];
-
-Span<byte> span = memory.Span;
-```
-
-**`ReadOnlySpan<T>`**
-
-Use it when you want to read memory but **not modify it**.
-
+ 
+- A **`ref struct`**: it may only live on the **stack**.
+- It can point to heap arrays, stack memory or native memory. The *span itself* is the stack-only part.
+- Doesn't own the data; it's just a window.
+ 
+### `ReadOnlySpan<T>`
+ 
 ```csharp
 ReadOnlySpan<char> text = "Hello World".AsSpan();
-Console.WriteLine(text[0]);
+// text[0] = 'X';                           // ❌ read-only
+ 
+void Parse(ReadOnlySpan<char> input) { /* promises not to modify */ }
 ```
-
-You cannot do:
-
-```csharp
-text[0] = 'X'; // ❌
-```
-
-This is very useful for APIs:
-
-```csharp
-void Parse(ReadOnlySpan<char> input)
-{
-    // Read only
-}
-```
-
-You are telling the caller:
-
-> "Give me access to this memory, but I promise not to modify it."
-
-***A very important performance example***
-
-Consider:
-
+ 
 ```csharp
 string input = "123456789";
+string a = input.Substring(0, 3);                 // allocates a new string
+ReadOnlySpan<char> b = input.AsSpan(0, 3);        // no allocation
+int value = int.Parse(b);                         // parsing APIs accept ReadOnlySpan<char>
 ```
-
-You want to process the first 3 characters.
-
-**Approach 1 — substring**
-
+ 
+### `Memory<T>`
+ 
+A **heap-friendly** version: it can be stored in fields, captured, and used across `await`.
+ 
 ```csharp
-string value = input.Substring(0, 3);
+Memory<byte> buffer = new byte[4096];
+int read = await stream.ReadAsync(buffer);        // async APIs take Memory<byte>
+ 
+Span<byte> data = buffer.Span.Slice(0, read);     // get a Span for fast synchronous work
+Process(data);
 ```
-
-Creates:
-
+ 
+### `Span<T>` vs `Memory<T>`
+ 
+| | `Span<T>` | `Memory<T>` |
+| --- | --- | --- |
+| Kind | `ref struct` (stack-only) | Normal `struct` |
+| Store in class field | ❌ | ✅ |
+| Use across `await` / `yield` | ❌ | ✅ |
+| Capture in lambda / box | ❌ | ✅ |
+| Allocation of the view itself | None | None |
+| Convert | n/a | `.Span` gives a `Span<T>` |
+| Best for | Synchronous, hot-path processing | Async I/O, storage between calls |
+ 
 ```text
-new string
-   ↓
-"123"
+Async world → Memory<byte> → await → .Span → Span<byte> → fast synchronous processing
 ```
-
-**Approach 2 — span**
-
-```csharp
-ReadOnlySpan<char> value = input.AsSpan(0, 3);
-```
-
-Conceptually:
-
-```text
-Original string
-
-"123456789"
- └───┘
- Span
-```
-
-No new string allocation just for the slice.
-
-This is why spans are popular in:
-
-* JSON parsing
-* HTTP processing
-* serialization
-* protocol parsing
-* database drivers
-* high-performance libraries
-
-This gives you a nice pattern:
-
-```text
-              Async world
-                  │
-                  ▼
-             Memory<byte>
-                  │
-                await
-                  │
-                  ▼
-            Memory<byte>
-                  │
-                .Span
-                  ▼
-             Span<byte>
-                  │
-                  ▼
-        High-performance processing
-```
-
-This is the pattern I would remember.
-
-***Important: Span doesn't automatically make code faster.*** This is a common misconception. The performance advantage usually comes from:
-
-**avoiding unnecessary allocations and copies.**
-
-For example:
-
-```csharp
-var result = input.Substring(10, 20);
-```
-
-versus:
-
-```csharp
-var result = input.AsSpan(10, 20);
-```
-
-The second avoids creating a new string. But if your application doesn't have allocation/copying as a bottleneck, using spans everywhere can make the code unnecessarily complicated.
-
-**The easiest rule to remember**
-```text
-T[]
- │
- │ owns actual data
- ▼
-Array
-
-
-Span<T>
- │
- │ temporary view
- ▼
-Synchronous processing
-
-
-ReadOnlySpan<T>
- │
- │ temporary read-only view
- ▼
-Synchronous read-only processing
-
-
-Memory<T>
- │
- │ longer-lived / async-friendly view
- ▼
-Async processing
-```
-
-----------------------
-----------------------
-
-## Init-only properties
-
-> You MUST provide Name when creating the object, and once created, you CANNOT change it.
-
-- Init-only properties introduced in C# 9 are class or struct properties that can only be assigned during object initialization. 
-- Unlike standard set accessors, an init accessor restricts assignments to object initializers or constructors. 
-- This enforces immutability without using read-only fields.
-- These are features for controlling how objects are initialized, especially useful when you want objects to be immutable or require certain values when created.
-- You can set this property only while creating the object.
-
-***`init`-only properties***
-
-Normally, a property with `set` can be changed anytime:
-
-```csharp
-public class Employee
-{
-    public string Name { get; set; }
-}
-```
-
-So:
-
-```csharp
-var employee = new Employee
-{
-    Name = "Swapnil"
-};
-
-employee.Name = "Rahul"; // ✅ Allowed
-```
-
-With `init`:
-
+ 
+**Remember**
+ 
+- Spans **do not automatically make code faster.** The win comes from **avoiding allocations and copies**. If that isn't your bottleneck, spans add complexity for little benefit.
+- Great for: JSON/HTTP parsing, serialization, protocol handling, file/network buffers, string slicing.
+- Lifetime caution: don't use a span over a buffer that gets returned to a pool or modified elsewhere.
+- Related tools: `ArrayPool<T>`, `stackalloc`, `System.Buffers`, `IMemoryOwner<T>`.
+- **C# 14** adds more implicit conversions between arrays, `Span<T>` and `ReadOnlySpan<T>`, making spans easier to use.
+ 
+> **Interview answer:** "`Span<T>` is a stack-only, allocation-free view over contiguous memory, good for synchronous high-performance slicing and parsing. `Memory<T>` is the heap-friendly counterpart that can be stored and used across awaits; I call `.Span` on it when I need to process the data."
+ 
+---
+ 
+## 9. `init`-only Properties and `required` Members
+ 
+### `init` (C# 9)
+ 
+A property with an **`init` accessor** can be assigned **only during object initialization**. It gives you **immutability after construction** without writing constructors for everything.
+ 
 ```csharp
 public class Employee
 {
     public string Name { get; init; }
 }
-
-var employee = new Employee
-{
-    Name = "Swapnil"
-};
-
-employee.Name = "Rahul"; // ❌ Compilation error
+ 
+var e = new Employee { Name = "Swapnil" };   // ✅ object initializer
+// e.Name = "Rahul";                         // ❌ compile error after initialization
 ```
-
-**`required` does NOT mean `init`**
-
-This is extremely important.
-
-You can have:
-
+ 
+**Where `init` can be assigned:** object initializers, constructors, `with` expressions, and other `init` accessors in the same type.
+ 
+**Note:** immutability is **shallow**. An `init` property holding a `List<T>` still lets you modify the list's contents.
+ 
+### `required` (C# 11)
+ 
+`required` forces the **caller** to set the member in the object initializer, or the code doesn't compile.
+ 
 ```csharp
-public required string Name { get; set; }
-```
-
-This means:
-
-> Name must be provided during initialization, but it can still be changed later.
-
-Example:
-
-```csharp
-var employee = new Employee
+public class Employee
 {
-    Name = "Swapnil"
-};
-
-employee.Name = "Rahul"; // ✅
+    public required string Name { get; init; }
+    public int Age { get; init; }
+}
+ 
+var ok  = new Employee { Name = "Swapnil" };   // ✅
+// var bad = new Employee();                   // ❌ Name is required
 ```
-
-Because it has `set`.
-
-**Compare all combinations**
-
-| Declaration                           | Must provide? | Can change later? |
-| ------------------------------------- | ------------: | ----------------: |
-| `string Name { get; set; }`           |             ❌ |                 ✅ |
-| `string Name { get; init; }`          |             ❌ |                 ❌ |
-| `required string Name { get; set; }`  |             ✅ |                 ✅ |
-| `required string Name { get; init; }` |             ✅ |                 ❌ |
-
-This table is worth remembering for interviews.
-
-> get and set are about encapsulation and control — they let you manage how data is accessed and modified, instead of exposing fields directly.
-
----------------------------
----------------------------
+ 
+**`required` and `init` are independent.** The most important table to remember:
+ 
+| Declaration | Must provide at creation? | Can change later? |
+| --- | :---: | :---: |
+| `string Name { get; set; }` | ❌ | ✅ |
+| `string Name { get; init; }` | ❌ | ❌ |
+| `required string Name { get; set; }` | ✅ | ✅ |
+| `required string Name { get; init; }` | ✅ | ❌ |
+ 
+> Your original quote, "You MUST provide Name when creating the object, and once created, you CANNOT change it", describes only the **last row** (`required` + `init`). `init` alone doesn't force you to provide a value.
+ 
+**More details**
+ 
+- `required` works on properties and fields; derived types must also satisfy inherited required members.
+- If a **constructor** sets all required members, mark it `[SetsRequiredMembers]` so callers aren't forced to repeat them.
+- `init` works on classes, structs and records (positional records generate `init` properties).
+- Serializers (e.g. System.Text.Json) honour `init` and `required`.
+ 
+**Related reminder (encapsulation):** `get`/`set` let you control how data is read and changed rather than exposing public fields. `private set` (class controls changes), `init` (set once at creation) and `readonly` fields (set in constructor) are the three "limited mutation" tools.
+ 
+> **Interview answer:** "`init` makes a property settable only during initialization, so the object is effectively immutable afterwards. `required` makes the caller supply it. They solve different problems, and I often combine them for DTOs and domain value objects."
+ 
+---
+ 
+## 10. Rapid-Fire Interview Q&A
+ 
+1. **`ref` vs `out`?** `ref` must be initialized before the call; `out` needn't be, but the method must assign it on every path.
+2. **Can a property be passed as `ref`?** No. Properties aren't variables.
+3. **Why use `in`?** Read-only reference to avoid copying large structs; use `readonly struct` to avoid defensive copies.
+4. **Pass a class to a method by value: can the caller see changes?** Mutations yes; reassigning the parameter no (needs `ref`).
+5. **`int?` vs `string?`?** `Nullable<int>` is a real type; `string?` is an annotation checked only at compile time.
+6. **Does NRT prevent `NullReferenceException` at runtime?** No, it only warns at compile time.
+7. **What does `!` do?** Suppresses a nullable warning; no runtime effect.
+8. **Record vs class?** Value-based equality, `with`, generated `ToString`/deconstruct vs reference equality.
+9. **Are records immutable?** Not inherently; positional ones use `init`, but you can declare `set`.
+10. **Is record equality deep?** No, it's member-wise using each member's `Equals`.
+11. **What's a `record struct`?** Value type with record features. Use `readonly record struct` for immutability.
+12. **Since when do switch expressions exist?** C# 8.
+13. **What does `when` do?** Adds a boolean guard to a pattern/case.
+14. **What happens if no switch-expression arm matches?** `SwitchExpressionException` (and a compiler warning).
+15. **Why `where T : new()` last?** Constraint ordering rule: primary → interfaces → `new()`.
+16. **Does `where T : struct` accept `int?`?** No.
+17. **`Func` vs `Predicate`?** Separate delegate types; `Func<T,bool>` is what LINQ uses, `Predicate<T>` appears in `List<T>` APIs.
+18. **Multicast delegate with return value?** You get the last handler's result.
+19. **Delegate vs event?** Event restricts external code to `+=`/`-=`; only the publisher raises it.
+20. **Can a derived class raise its base class's event?** Not directly; it calls the protected `OnXxx` method.
+21. **Extension method vs instance method with same signature?** The instance method wins.
+22. **Can extension methods access private members?** No.
+23. **Why is `Span<T>` a `ref struct`?** So it can safely point at stack memory; the cost is it can't be a field, captured, boxed, or cross `await`.
+24. **`Span<T>` vs `Memory<T>`?** Sync, stack-only vs async-friendly, storable.
+25. **`init` vs `required`?** `init` = set once at creation; `required` = caller must set it.
+ 
+---
+ 
+## 11. Common Traps
+ 
+- Describing `Nullable<T>` when asked about **nullable reference types**.
+- Saying switch expressions arrived with ".NET 10".
+- Claiming records are "always immutable" or that equality is "deep".
+- Using `==` on structs without defining it (doesn't compile) and assuming default struct equality is fast.
+- Calling `Predicate<T>` "a special `Func`".
+- Forgetting to **unsubscribe** from events (memory leaks).
+- The `for`-loop closure capturing `i`.
+- Thinking `Span<T>` is automatically faster.
+- Mixing up `required` and `init`.
+- Using `in` on a mutable struct and getting hidden defensive copies.
+ 
+---
+ 
+## 12. Quick Cheat Sheet
+ 
+```text
+ref / out / in      → by-reference passing; read+write / must-assign / read-only
+int? vs string?     → Nullable<T> struct       vs compile-time annotation (C# 8)
+record              → reference type, value equality, with, ToString, deconstruct
+record struct       → value type + record features (readonly recommended)
+switch expression   → C# 8; returns value; arms top→bottom; _ = default
+pattern additions   → relational/logical (C# 9), list patterns (C# 11)
+generic constraint  → struct | class | notnull | unmanaged | new() (last) | base | interface
+Func / Action / Predicate → returns T / returns void / returns bool
+event               → delegate with restricted access (subscribe/unsubscribe only)
+extension method    → static + this first param; instance methods win
+Span<T>             → stack-only view, sync, no alloc
+Memory<T>           → heap-friendly view, async-safe, .Span to process
+init / required     → set-once / must-provide (independent)
+```
+ 
+---

@@ -1,692 +1,646 @@
-- OOP & Four Pillars: Abstraction, Encapsulation, Inheritance, Polymorphism
-- Abstract Class vs Interface
-- Sealed Classes and Methods
-- Static vs Instance members
-- Static vs Singletone class
-- Constructors (default, parameterized, static, private)
-- Access Modifiers
-- Composition
-- Boxing and Unboxing
-- Value Types vs Reference Types
 
----
-## What is OOP?
-
-- OPP is standing for object oriented programming.
-- In this programming, we follow the principle “DO NOT REPEAT”.
-- It is ideal for building scalable, reusable and maintainable code.
-- In this programming everything is representing by object.
-
-### Four Pillars
-
-#### 1. Abstraction
-
-- It is used to display only necessary and essentials feature of object to other classes.
-- Abstraction is process of hiding the implementation details from user, only functionality provided to user.
-- In other word, user will have information **what** object does instead of **how** it does.
-- It allow us to hide unnecessary details and expose only what’s needed.
-E.g.
+## 1. OOP and the Four Pillars
+ 
+**OOP (Object-Oriented Programming)** models software as **objects** that combine **data (state)** and **behaviour (methods)**.
+ 
+Why it matters: reusability, maintainability, scalability, testability. The "don't repeat yourself" idea is called **DRY**. It is a general design principle that OOP supports, not the definition of OOP.
+ 
+> **Interview answer:** "OOP organizes code around objects that bundle state and behaviour. Its four pillars are abstraction, encapsulation, inheritance and polymorphism, and together they give modular, reusable, maintainable code."
+ 
+### 1.1 Abstraction: *what*, not *how*
+ 
+- Expose only what is essential; hide implementation detail.
+- Achieved in C# through **abstract classes** and **interfaces**.
+- Real-life: a car's steering wheel, a TV remote, a payment screen (UPI / card / net banking) where the caller doesn't care how each is processed.
+ 
 ```csharp
-    Console.WriteLine(); 
-    // We just call this method we never care about how it is working internally
-```
-
-> Abstraction is “To represent the essential feature without representing the background details.”
-
-1. While driving car, we don’t care how engine works
-2. While using TV remote, we don’t care how it is working internally
-3. While processing payment we can make payment any type like UPI, Credit Card, Debit Card but we don’t care how it is working in background
-
-**To achieve abstraction we can use:**
-1. Abstract Class
-2. Interface
-
-[Click here for Abstraction Encapsulation BasicExample](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/AbstractionEncapsulationBasicExample.cs)
-
-#### 2. Encapsulation
-
-- It is like putting all important stuff into locker and give key only to authorized/correct person.
-- In coding terms, hiding internal details of class and exposing only what’s necessary.
-- Encapsulation is like capsule, where we put all class members like data, method, variable inside a class and expose only required specific thing by handling access modifiers.
-- It is also known as data hiding
-
-For example, think about a bank account system. You don’t want anyone to change your account balance, bank provides separate methods like deposit or withdraw money.
-
-1. It protect your data - no one can change variable 
-2. It make your code clean - you control how data can accessed
-3. It prevents accidental modification - Only allowed methods can change values
-
-[Click here for Abstraction Encapsulation BasicExample](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/AbstractionEncapsulationBasicExample.cs)
-
-We use access specifiers to achieve encapsulation
-
-| **Aspect** | **Abstraction** | **Encapsulation** |
-| --- | --- | --- |
-| **Definition** | Hiding implementation details and showing only essential features. | Hiding internal state (data) and providing controlled access. |
-| **Focus** | *What* the object does. | *How* the data is protected/controlled. |
-| **Achieved By** | Abstract classes, Interfaces | Access modifiers, Properties, Methods |
-| **Example** | ILogger.Log() – you know logging exists, not how it’s done. | BankAccount._balance hidden, exposed via methods. |
-
-#### 3. Polymorphism
-
-- Meaning of this is **“One name, multiple form”**.
-- It allows method to behave differently based on the object that is calling them.
-- This makes your code flexible, reusable and easier to maintain.
-- In polymorphism, we have same method name but different behaviors.
-
-> We can initiate base class with derived class but we cannot create object of derived class using base class. When required such scenario
-   
-   **1. Method accepts Base, but caller can provide any Derived**
-    
-    ```csharp
-        Base obj = new Derived(); 
-        void Process(Base obj)
-        {
-          obj.DoSomething();
-        }
-        Process(new Derived1());
-        Process(new Derived2());
-    ```
-    
-   **2. Collections of different derived types**
-    
-    ```csharp
-        List<Base> items = new List<Base>();
-        items.Add(new Derived1());
-        items.Add(new Derived2());
-        items.Add(new Derived3());
-    ```
-    
-   **3. Dependency Injection**
-    
-    ```csharp
-        class Service
-        {
-    	    private readonly IRepository repository;
-    	    public Service(IRepository repository)
-    	    {
-    	        this.repository = repository;
-    	    }
-        }
-    ```
-    
-
-For example, We have multiple payment method, but internally it is calling make payment method which execute it functionality based on method type.
-
-##### Two Types of polymorphism
-
-***—> Compile time polymorphism (Method overloading)***
-> Same method name, different parameter. Compiler decide based on parameters which method should get execute. No need of inheritance in this.
-
-[Click here for Method overloading Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/MethodOverloadingExample.cs)
-
-***—> Runtime polymorphism (Method overriding)***
-> The child class redefines method from parent class, basically we required inheritance here. Method name and signature should be same but implementation will be differ. We need to defined method with virtual keyword in parent class and use override in child class.
-
-[Click here for Method overriding Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/MethodOverridingExample.cs)
-
-#### 4. Inheritance
-
-- With the help of inheritance we can inherit properties, methods from parent class in child class.
-- Basically child class will get behavior of parent class.
-- Parent class should hold all common method/functionality, child/derived class can inherits it. This feature is called extensibility.
-
-##### Types of inheritance:
-
-1. Single Inheritance -  One parent, one child
-2. Multilevel Inheritance - Parent, Child & Grand child (child class will be parent of another child class)
- In **multilevel inheritance**, a child class inherits from another child class.
-3. Hierarchical Inheritance  - One parent, multiple child
- One parent (`Animal`), multiple children (`Dog` and `Bird`).
-4. Multiple inheritance - we need interfaces to achieve this
-
-[Click here for Inheritance Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/InheritanceExample.cs)
-
----------
----------
-
-## Abstract Class vs Interface
-
-### Abstract class:
-
-- Abstract class serves as blueprint for other classes, which contains abstract methods(without implementation) and regular methods(with implementation).
-- Abstract class cannot be instantiated, we cannot create object of abstract class.
-- An abstract class is declared using the `abstract` keyword.
-- Abstract method must be implemented in derived classes, with abstract methods, we enforce mandatory implementation in child classes.
-- We can create constructor of abstract class
-- We cannot use multiple abstract classes at same time
-- We can created object of derived class using abstract class reference, this is called polymorphism. Even method call defined in abstract class it will execute code from override method.
-
-**Why abstract methods are important?**
-
-- Force consistency -  Ensures all subclasses implement the method
-- Improve code organization - Define a clear structure for derived classes
-- Enhances maintainability - Change in abstract methods apply to all child classes
-- Encourage polymorphism -  Method behave differently, based on object type
-- Abstract methods are rules for derived classes, they ensures that every subclasses implement a method in its own way.
-
-[Click here for Abstract Class Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/AbstractClassExample.cs)
-
-### Interface:
-
-- It is a contract, if any class implements interface they need to follow all contract methods.
-- It contains only methods without body, that is pure abstract methods. It cannot contains concreate method
-- It help us to achieve multiple inheritance.
-- Interfaces help define a clear contract for your classes.
-- They allow flexibility, scalability, and better code organization.
-- You can implement multiple interfaces in a class, unlike abstract classes.
-- They promote loose coupling, making code easier to maintain and test.
-- No constructor
-- We use interfaces in depedency injection as well, as there is no constructor there will be no dependency of initialization
-
-> C# 8 introduced default interface methods, allowing interfaces to contain method implementations primarily so interfaces can evolve without breaking existing implementations.
-
-**Type of interface:**
-
-1. Basic Interface - Defining contract
-    - An **interface in C#** is simply a contract. Let’s create a **basic interface** and implement it in a class.
-2. Interface with multiple implementation
-    - A single interface can be implemented by **multiple classes**, each providing its own version of behavior!
-3. Multiple Interface (**Multiple Inheritance with Interfaces!**)
-    - Unlike classes, a class in C# **can implement multiple interfaces**!
-4. Explicit Interface Implementation (Avoiding Naming Conflicts)
-    - When a class implements **multiple interfaces with the same method name**, explicit interface implementation helps!
-
-[Click here for Interface Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/InterfaceExample.cs)
-
-***Use Abstract Classes When:***
-
-- You have common behavior to share across multiple classes.
-- You need to provide default implementations for some methods.
-- You want to enforce certain behaviors but also allow overrides.
-
-***Use Interfaces When:***
-
-- You only need to define a contract without implementation.
-- You want to support multiple inheritance (C# doesn’t support multiple base classes).
-- You need to ensure different classes follow the same method structure.
-
-------------------------
-------------------------
-
-## Sealed Class & Method
-
-- When you seal a class, you prevent other classes from inheriting it. This ensures that no one can modify or extend its functionality, keeping it secure and stable.
-- A sealed class is a class that cannot be inherited
-- We can create object of sealed class
-- The sealed keyword is like a lock on a bank vault. 
-- It prevents unauthorized modifications and inheritance, keeping your class safe and secure.
-
-### Sealed method
-- A sealed method is a method in a derived class that prevents further overriding in classes that inherit from it.
-- It acts as a final override point in an inheritance hierarchy.
-- If this class becomes someone's parent then won't able to override but it does not mean that main parent class will not allow overriding.
-
-**One interview trap:** A `sealed` method does not mean the class cannot be inherited. It only prevents that particular virtual method from being overridden further.
-
-| `sealed class` | `sealed method` |
-| --- | --- |
-| Prevents inheritance | Prevents further overriding |
-| Applied to class | Applied to an overridden method |
-| `sealed class A` | `sealed override void Show()` |
-| No class can derive from it | Derived classes can still inherit the class |
-| Stops the inheritance chain | Stops the override chain |
-
-
-[Click here for Sealed Class/Method Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/SealedClassMethodExample.cs)
-
----
----
-
-## Static & Instance Method
-
-**Static Method:**
-> A method that belongs to the class itself, not to any specific instance. Called on the class, not on objects.
-
-**Instance Method:**
-> A method that belongs to a specific object instance. Each instance can have different behavior and access instance data.
-
-- In C#, “static” means “relating to the type itself, rather than an instance of the type”. You access a static member using the type name instead of a reference or a value e.g  [`Guid().New`]
-- In addition to methods and variables, you can also declare class to be static. A static class cannot be instantiated and can only contains static members.
-- Static classes always derive from object, you can’t specify a different base type
-- Static class connot implement an interface
-- Static class connot have any instance members
-- Static classes are implicity abstract, you can’t add abstract modifier yourself
-- Static class may be generic
-- Static constructor runs once before the first access to any static member
-- Static methods are normally faster to invoke on call stack than instance method
-- We cannot access instance member's from static class, as it don't `this` reference.
-
-**When to Use:**
-- Static Class: Only static members, pure utilities (Math, Console, File)
-- Regular Class with Static: Mix of static and instance (Repository with static factory)
-
-
-| **Static Method** | **Non Static Method** |
-| --- | --- |
-| 1. Static method is defined with the static keyword. | 1. Non Static Method is defined without static keyword. |
-| 2. Static method is called by its class name | 2. Non Static Method is called by making the object of a class. |
-| 3. We can’t use this keyword inside the Static Method | 3. We can use thiskeyword inside Non Static Method |
-| 4. Static Method uses the memory of Class | 4. Non Static Method uses a memory of an object |
-
-—> When interviewer asks: "Should this be static or normal?"
-            
-1. Ask clarifying questions:  
-   - "Do we need multiple instances?"
-   - "Does each instance have unique state?"
-   - "Is this a utility or business entity?"
-  
-2. Provide examples:  
-   - Static: Logger, Math helper, Validator
-   - Normal: User, Order, Account, Repository
-   
-3. Mention SOLID principles:
-   - Static makes DI harder
-   - Normal classes are more testable\
-   - Normal classes are more flexible
-   
-4. Consider the domain:
-   - Real-world entity → Normal class
-   - Pure utility → Static class
-
-[Click here for Static vs Instance Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/StaticVsInstanceExample.cs)
-
-> No. Static members belong to the type rather than an instance, so I access them using the class name. The class itself doesn't have to be declared static. An instance is required only for non-static members.
----
----
-## Static class vs Singletone class
-
-> Static class = no object, type-level utility.
-
-> Singleton = one object/instance shared by the application.
-
-
-```text
-static class
-    ↓
-No instance
-No DI lifecycle
-No interface implementation in the normal instance sense
-
-Singleton
-    ↓
-One instance
-Can implement interface
-Managed by DI
-Can have dependencies
-```
-
-
-> A static class is a type-level construct that cannot be instantiated and is mainly used for stateless utilities, whereas a Singleton is an actual object with exactly one shared instance and can participate in interfaces, dependency injection, and maintain state.
-
-|                      | Static Class                   | Singleton                                    |
-| -------------------- | ------------------------------ | -------------------------------------------- |
-| Object/instance      | ❌ No                           | ✅ One                                        |
-| `new` allowed        | ❌                              | Constructor private, access through instance |
-| Instance state       | Not applicable                 | ✅ Can maintain state                         |
-| Interfaces           | ❌ Cannot implement as instance | ✅ Can implement                              |
-| Dependency Injection | ❌ Not normally injectable      | ✅ `AddSingleton()`                           |
-| Polymorphism         | ❌                              | ✅                                            |
-| Typical use          | Utilities                      | Shared application service/state             |
-
-**Static Class**
-```
-public static class MathHelper
+public interface IPaymentService
 {
-    public static int Add(int a, int b)
+    void Pay(decimal amount);
+}
+ 
+public class UpiPayment : IPaymentService
+{
+    public void Pay(decimal amount) => Console.WriteLine($"UPI paid {amount}");
+}
+ 
+public class CardPayment : IPaymentService
+{
+    public void Pay(decimal amount) => Console.WriteLine($"Card paid {amount}");
+}
+```
+ 
+The caller depends on `IPaymentService` and never on how UPI or card works. That is abstraction.
+ 
+[Abstraction & Encapsulation example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/AbstractionEncapsulationBasicExample.cs)
+ 
+### 1.2 Encapsulation: protect the state
+ 
+- Bundle data and the methods that operate on it in one unit (the class) and **control access** to that data.
+- Also called **data hiding**.
+- Tools: access modifiers, properties, methods, `private set`, `readonly`.
+ 
+```csharp
+public class BankAccount
+{
+    private decimal _balance;               // hidden state
+ 
+    public decimal Balance => _balance;     // read-only exposure
+ 
+    public void Deposit(decimal amount)
     {
-        return a + b;
+        if (amount <= 0) throw new ArgumentException("Amount must be positive.");
+        _balance += amount;
+    }
+ 
+    public void Withdraw(decimal amount)
+    {
+        if (amount > _balance) throw new InvalidOperationException("Insufficient funds.");
+        _balance -= amount;
     }
 }
-
-//To call method
-var result = MathHelper.Add(10, 20);
 ```
-
-**Singleton class**
+ 
+Benefits: protects data, enforces business rules in one place, prevents accidental modification, lets you change internals without breaking callers.
+ 
+### 1.3 Abstraction vs Encapsulation
+ 
+| Aspect | Abstraction | Encapsulation |
+| --- | --- | --- |
+| Goal | Hide **complexity** (design level) | Hide **state** and protect it (implementation level) |
+| Question answered | *What* does it do? | *How* is the data protected? |
+| Achieved by | Abstract classes, interfaces | Access modifiers, properties, methods |
+| Example | `ILogger.Log()`: you know logging exists, not how | `_balance` is private, exposed via `Deposit()` |
+ 
+> **One-liner:** Abstraction hides *complexity*; encapsulation hides *data*.
+ 
+### 1.4 Inheritance: "is-a" reuse
+ 
+A derived class acquires members of a base class, so common logic lives in one place.
+ 
+| Type | Meaning | C# support |
+| --- | --- | --- |
+| Single | One parent, one child | ✅ |
+| Multilevel | A → B → C | ✅ |
+| Hierarchical | One parent, many children (`Animal` → `Dog`, `Bird`) | ✅ |
+| Multiple (classes) | A child with two parent classes | ❌ Not allowed |
+| Multiple (interfaces) | A class implements many interfaces | ✅ |
+ 
+Key rules:
+ 
+- A class has **one** base class but can implement **many** interfaces.
+- Every class ultimately derives from `System.Object`.
+- `private` members are not accessible in the derived class. `protected` ones are.
+- Constructors are **not inherited**; use `base(...)` to call the parent's.
+ 
+[Inheritance example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/InheritanceExample.cs)
+ 
+### 1.5 Polymorphism: one name, many forms
+ 
+**Compile-time (static) polymorphism** is resolved by the compiler.
+ 
+- Method overloading: same name, different parameter list. The return type alone does not distinguish overloads.
+- Operator overloading and generics are also compile-time mechanisms.
+- No inheritance needed.
+ 
+**Runtime (dynamic) polymorphism** is resolved by the CLR based on the **actual object type**.
+ 
+- Method overriding: `virtual` in the base class, `override` in the derived class, with the same signature.
+- Requires inheritance (or interface implementation).
+ 
+```csharp
+public class Shape
+{
+    public virtual double Area() => 0;
+}
+ 
+public class Circle : Shape
+{
+    public double R { get; init; }
+    public override double Area() => Math.PI * R * R;
+}
+ 
+public class Rect : Shape
+{
+    public double W { get; init; }
+    public double H { get; init; }
+    public override double Area() => W * H;
+}
+ 
+Shape s = new Circle { R = 2 };   // base reference, derived object
+Console.WriteLine(s.Area());      // Circle.Area() runs (runtime decision)
 ```
+ 
+**Rule:** a **base-type reference can hold a derived object**, but not the other way around without a cast.
+ 
+Where you use this in real projects:
+ 
+1. **Method parameters:** `void Process(Shape s)` accepts any derived shape.
+2. **Collections:** `List<Shape>` holds circles, rectangles and so on.
+3. **Dependency Injection:** `Service(IRepository repo)` works with any implementation.
+ 
+**`override` vs `new` (method hiding)**
+ 
+```csharp
+class A { public virtual void Show() => Console.WriteLine("A"); }
+class B : A { public override void Show() => Console.WriteLine("B"); }
+class C : A { public new void Show() => Console.WriteLine("C"); }
+ 
+A x = new B(); x.Show();   // B  (override: runtime type decides)
+A y = new C(); y.Show();   // A  (new: reference type decides)
+```
+ 
+> **Interview answer:** "Overloading is compile-time: same name, different signatures. Overriding is runtime: a derived class changes a virtual method, and the CLR picks the implementation from the actual object type."
+ 
+[Overloading](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/MethodOverloadingExample.cs) · [Overriding](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/MethodOverridingExample.cs)
+ 
+---
+ 
+## 2. Abstract Class vs Interface
+ 
+### Abstract class
+ 
+- Declared with `abstract`; **cannot be instantiated**.
+- May contain abstract members (no body), concrete members, fields, constructors, properties and any access modifiers.
+- Abstract members **must** be overridden by non-abstract derived classes.
+- Its constructor runs when a derived object is created (via `base(...)`).
+- A class can inherit **only one** abstract (or any) class.
+ 
+### Interface
+ 
+- A **contract**: what a type can do, not how.
+- Members are implicitly `public` and `abstract`: methods, properties, events, indexers.
+- **No instance fields, no instance constructors.**
+- A class can implement **many** interfaces.
+- Since **C# 8**: default interface methods, plus static members (extended in C# 11 with static abstract members). Their main purpose is evolving an interface without breaking existing implementers.
+ 
+```csharp
+public interface IFlyer { void Fly(); }
+public interface ISwimmer { void Swim(); }
+ 
+public class Duck : IFlyer, ISwimmer
+{
+    public void Fly()  => Console.WriteLine("Flying");
+    public void Swim() => Console.WriteLine("Swimming");
+}
+```
+ 
+**Explicit interface implementation** resolves name clashes:
+ 
+```csharp
+interface IA { void Run(); }
+interface IB { void Run(); }
+ 
+class Demo : IA, IB
+{
+    void IA.Run() => Console.WriteLine("IA.Run");
+    void IB.Run() => Console.WriteLine("IB.Run");
+}
+ 
+var d = new Demo();
+((IA)d).Run();   // must cast to the interface
+```
+ 
+| Feature | Abstract class | Interface |
+| --- | --- | --- |
+| Instantiate | ❌ | ❌ |
+| Multiple inheritance | ❌ (one base class) | ✅ |
+| Fields | ✅ | ❌ (instance) |
+| Constructors | ✅ | ❌ |
+| Implementation | Allowed freely | Only default interface methods (C# 8+) |
+| Access modifiers on members | Any | Public by default |
+| Relationship | **Is-a** | **Can-do** / capability |
+| Best for | Shared base behaviour and state | Contracts, DI, loose coupling, testability |
+ 
+**Choose abstract class when:** types share state and common code, and you want to force some overrides.
+**Choose interface when:** unrelated types must satisfy the same contract, you need multiple "inheritance", or you want mockable dependencies.
+ 
+> **Interview answer:** "An abstract class is a partially implemented base for related types. An interface is a pure contract any type can adopt. I default to interfaces for dependencies and abstract classes when sharing real state and behaviour."
+ 
+[Abstract class example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/AbstractClassExample.cs) · [Interface example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/InterfaceExample.cs)
+ 
+---
+ 
+## 3. Sealed Classes and Methods
+ 
+| `sealed class` | `sealed override` method |
+| --- | --- |
+| Cannot be inherited | Cannot be overridden **further** |
+| `sealed class A { }` | `public sealed override void Show()` |
+| Can still be instantiated | The class itself can still be inherited |
+| Stops the inheritance chain | Stops the override chain |
+ 
+```csharp
+public class Base { public virtual void Show() { } }
+ 
+public class Mid : Base
+{
+    public sealed override void Show() { }   // last override allowed
+}
+ 
+public class Leaf : Mid
+{
+    // public override void Show() { }       // ❌ compile error
+}
+```
+ 
+Why seal? Security, design intent, and a possible small performance gain from devirtualization. Examples in the framework: `string` is sealed; structs are implicitly sealed.
+ 
+**Traps**
+ 
+- `sealed` on a method is only legal together with `override`.
+- Sealed ≠ static. A sealed class can be instantiated.
+ 
+[Sealed example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/SealedClassMethodExample.cs)
+ 
+---
+ 
+## 4. Static vs Instance Members
+ 
+- **Static** members belong to the **type**: one copy, accessed by `TypeName.Member`.
+- **Instance** members belong to an **object**: each object has its own copy, accessed through a reference.
+ 
+| | Static | Instance |
+| --- | --- | --- |
+| Belongs to | Type | Object |
+| Call via | `ClassName.Method()` | `obj.Method()` |
+| `this` available | ❌ | ✅ |
+| Can touch instance members directly | ❌ | ✅ (and static ones) |
+| Memory | One copy per type | One copy per object |
+ 
+**Static class rules**
+ 
+- Cannot be instantiated; contains only static members.
+- Implicitly sealed and abstract: it can't be inherited or derived, and you can't add those modifiers yourself.
+- Always derives from `object`; cannot implement interfaces.
+- Can be generic only through its members (generic methods) or as `static class X<T>`.
+- Typical: `Math`, `Console`, `File`, extension-method holders.
+ 
+**Static constructor**
+ 
+- No access modifier, no parameters, can't be called manually.
+- Runs **once**, automatically, before the first instance is created or any static member is accessed.
+ 
+```csharp
+public class Counter
+{
+    public static int Total;      // shared by all instances
+    public int Mine;              // per object
+ 
+    static Counter() => Console.WriteLine("Static ctor runs once");
+    public Counter() { Total++; Mine++; }
+}
+```
+ 
+**Static or normal? How to answer**
+ 
+1. Ask: do we need multiple instances? Does it hold per-instance state? Is it a utility or an entity?
+2. Static fits stateless utilities (math helpers, validators, constants). Normal classes fit entities and services (`User`, `Order`, `Repository`).
+3. Static dependencies are hard to mock and bypass DI, which hurts testability.
+ 
+> A static member is accessed through the class name. The class itself doesn't have to be static; an instance is required only for non-static members.
+ 
+**Trap:** don't claim "static is faster" as a reason to use it. Any difference is negligible; choose on design.
+ 
+[Static vs Instance example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/StaticVsInstanceExample.cs)
+ 
+---
+ 
+## 5. Static Class vs Singleton
+ 
+> Static class = no object, type-level utility. Singleton = exactly one object shared across the app.
+ 
+| | Static class | Singleton |
+| --- | --- | --- |
+| Instance | ❌ None | ✅ Exactly one |
+| Implements interfaces | ❌ | ✅ |
+| Inheritance / polymorphism | ❌ | ✅ (if not sealed) |
+| Holds state | Only static state | ✅ Instance state |
+| Dependency Injection | ❌ Hard to inject or mock | ✅ `AddSingleton<T>()` |
+| Lazy init / lifetime control | Limited | ✅ |
+| Typical use | Pure helpers | Config, cache, shared services |
+ 
+**Manual thread-safe Singleton**
+ 
+```csharp
 public sealed class AppConfiguration
 {
     private static readonly Lazy<AppConfiguration> _instance =
-        new(() => new AppConfiguration());
-
+        new(() => new AppConfiguration());   // Lazy<T> is thread-safe by default
+ 
     private AppConfiguration() { }
-
+ 
     public static AppConfiguration Instance => _instance.Value;
-
-    public string Environment { get; set; }
+    public string Environment { get; set; } = "Dev";
 }
-
-//Get object/instance
-var config1 = AppConfiguration.Instance;
-var config2 = AppConfiguration.Instance;
-
-Console.WriteLine(config1 == config2); // true
 ```
-
+ 
+**In real ASP.NET Core you usually let DI manage it:**
+ 
+```csharp
+builder.Services.AddSingleton<IAppConfig, AppConfig>();
+```
+ 
+The other lifetimes are `AddScoped` (one per request) and `AddTransient` (new each time).
+ 
+**Pitfalls**
+ 
+- Hand-written singletons are global state: hard to test, hidden dependencies.
+- A singleton with mutable state must be **thread-safe**.
+- Never inject a scoped service into a singleton (captive dependency).
+ 
 ---
+ 
+## 6. Constructors
+ 
+> A constructor is a special member invoked when an object is created. It has the same name as the class and **no return type**.
+ 
+| Type | Purpose |
+| --- | --- |
+| Default | No parameters; the compiler supplies one **only if you declare no constructor** |
+| Parameterized | Takes arguments to initialize state |
+| Static | Initializes static members, runs once, no access modifier |
+| Private | Blocks outside instantiation (Singleton, factory methods, static-only helpers) |
+| Copy | **Not built into C#.** You write one manually, or use `with` on records |
+ 
+```csharp
+public class Employee
+{
+    public string Name { get; }
+    public int Age { get; }
+ 
+    public Employee() : this("Unknown", 0) { }          // constructor chaining
+    public Employee(string name, int age)
+    {
+        Name = name;
+        Age = age;
+    }
+ 
+    public Employee(Employee other) : this(other.Name, other.Age) { }   // manual copy ctor
+}
+```
+ 
+**Execution order when creating a derived object**
+ 
+1. Derived field initializers
+2. Base constructor
+3. Derived constructor body
+ 
+```csharp
+public class Manager : Employee
+{
+    public Manager(string n, int a) : base(n, a) { }
+}
+```
+ 
+**Modern syntax (C# 12): primary constructors**
+ 
+```csharp
+public class Service(IRepository repo)
+{
+    public void Run() => repo.Save();
+}
+```
+ 
+**Traps**
+ 
+- If you declare *any* constructor, the implicit default is gone.
+- Constructors can't be `virtual`, `abstract` or inherited.
+- Abstract classes can have constructors; interfaces can't have instance ones.
+- Avoid calling virtual methods in a constructor: the derived override may run before the derived state is ready.
+ 
+[Constructor example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/ConstructorExample.cs)
+ 
 ---
-## Constructor
-
-> A constructor is a special method, which gets invoked when object of class created. It should be a same name as class name. It cannot have return type.
-
-**Types of constructor:**
-- Default constructor - Takes no parameter
-- Parameterized constructor - Takes one or more parameter
-- Copy constructor - Creates copy of existing object
-- Static constructor - If we have static members, to instantiate static member class
-
-[Click here for Constructor Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/ConstructorExample.cs)
-
+ 
+## 7. Access Modifiers
+ 
+| Modifier | Accessible from |
+| --- | --- |
+| `public` | Anywhere |
+| `private` | Same class/struct only |
+| `protected` | Same class **and derived classes** (any assembly) |
+| `internal` | Same assembly only |
+| `protected internal` | Same assembly **OR** derived classes anywhere |
+| `private protected` | Same class **or derived classes within the same assembly** (C# 7.2+) |
+ 
+**Defaults**
+ 
+- Top-level types: `internal`.
+- Class and struct members: `private`.
+- Interface members: `public`.
+- Enum members: `public`.
+- Namespaces: no modifiers allowed.
+ 
+**Memory trick:** `protected internal` = *OR* (wider). `private protected` = *AND* (narrower).
+ 
+[Access modifiers example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/AccessModifiersExample.cs)
+ 
 ---
----
-
-## Access Modifiers
-
-> Access modfiers defines scope and visiblity of classes, methods, fields, contructor and other members. They defined where and how member can accessed in program.
-
-- Access modifiers help for data hiding.
-- Access Modifiers and Accessibility
-    - public:
-        - Accessible in anywhere in project as well as in referenced assemblies.
-        - It helps to keep member available globally.
-    - private:
-        - When we define member as private, it only accessible in same class.
-        - This help us in data hiding
-    - protected:
-        - It only allowed to access members in same class as well as in derived classes
-        - It does not allowed outside from base and derived class
-    - internal:
-        - Accesible in same assembly(project), not in referenced project/assemblies
-    - protected internal:
-        - It is combination of protected and internal.
-        - Members are assesible within same assembly and also by derived classes(even they are in different assembly)
-    - private protected:
-        - This is valid after .NET 7.2
-        - Private protected access is only granted to containing class, any other class inside or outside of assembly is not access to these members.
-- Namespaces doesn’t allow the access modifiers as they have no access restrictions.
-- The user is allowed to use only one accessibility at a time except the private protected and protected internal.
-- The default accessibility for the top-level types (that are not nested in other types, can only have public or internal accessibility) is internal.
-- If no access modifier is specified for a member declaration, then the default accessibility is used based on the context.
-
-[Click here for Access Modifiers Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/AccessModifiersExample.cs)
-
----
----
-
-## Composition
-
-> Composition is design principle where one class contain an instance of another class as private member creating **“has-a”** relationship. (Inheritance creates “Is-a”)
-
-- It helps in encapsulation
-- Composition in C# creates a strong ownership relationship where the contained object cannot exist independently of its container. 
-- This design principle promotes encapsulation and provides better control over object lifecycles, making it ideal for scenarios where components are integral parts of a whole system.
-
-> I will generally prefer composition over inheritance because composition gives lower coupling, better flexibility, and allows behaviors to be changed independently. I use inheritance when there's a genuine is-a relationship and I need polymorphism—for example, Developer and Manager being Employees. I avoid inheritance just for code reuse because it creates a strong dependency on the base class and can lead to fragile hierarchies. So my default is composition, but I choose based on the domain relationship and whether polymorphism is actually needed
-
-| Question | Inheritance | Composition |
+ 
+## 8. Fields, Properties, `readonly`, `const`
+ 
+**Field:** a variable declared in a class (the storage). **Property:** a member that provides controlled read/write access to that storage. Don't say "a property is just a variable".
+ 
+```csharp
+public class Product
+{
+    private decimal _price;                 // field
+ 
+    public decimal Price                    // property with validation
+    {
+        get => _price;
+        set
+        {
+            if (value < 0) throw new ArgumentException("Price cannot be negative.");
+            _price = value;
+        }
+    }
+ 
+    public int Id { get; private set; }     // readable outside, settable inside only
+    public string Name { get; init; } = ""; // settable only during object initialization
+    public required string Sku { get; init; } // C# 11: caller must set it
+}
+```
+ 
+| Keyword | Assigned when | Notes |
 | --- | --- | --- |
-| Relationship | **Is-a** | **Has-a / Uses-a** |
+| `const` | Compile time | Implicitly static; only primitives, strings, null |
+| `readonly` | Declaration or constructor | Runtime constant; any type; per instance (or `static readonly`) |
+| `init` | Declaration, constructor or object initializer | Immutable-after-creation properties |
+ 
+**Trap:** `readonly` on a reference-type field means the **reference** can't change, but the object's contents still can.
+ 
+**Modern note:** C# 14 adds the `field` keyword to write property logic without declaring a backing field. Check your target framework before using it.
+ 
+---
+ 
+## 9. Composition
+ 
+> Composition = a class **contains** another object ("has-a"). Inheritance = "is-a".
+ 
+```csharp
+public class Engine { public void Start() => Console.WriteLine("Engine on"); }
+ 
+public class Car
+{
+    private readonly Engine _engine = new();   // Car HAS-A Engine
+    public void Start() => _engine.Start();
+}
+```
+ 
+**Relationship spectrum**
+ 
+| Term | Meaning | Lifetime |
+| --- | --- | --- |
+| Association | Objects know / use each other | Independent |
+| Aggregation | "Has-a" with a weak owner (`Team` has `Player`s) | Parts outlive the whole |
+| **Composition** | "Has-a" with a strong owner (`House` has `Room`s) | Parts die with the whole |
+ 
+| | Inheritance | Composition |
+| --- | --- | --- |
+| Relationship | Is-a | Has-a / uses-a |
 | Coupling | High | Lower |
-| Flexibility | Lower | Higher |
-| Runtime behavior change | Difficult | Easy |
-| Code reuse | Through parent | Through components |
-| Polymorphism | Excellent | Excellent through interfaces |
-| Multiple behaviors | Can become complex | Very good |
-| Maintenance | Can become difficult | Usually easier |
-| Typical example | `Dog : Animal` | `Car has Engine` |
-| Best for | Stable hierarchy | Changeable behavior |
-
-
-[Click here for Composition Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/CompositionExample.cs)
-
+| Behaviour change at runtime | Hard | Easy (swap the component) |
+| Typical | `Dog : Animal` | `Car` has `Engine` |
+| Best for | Stable hierarchy, true is-a | Changeable behaviour |
+ 
+> **Interview answer:** "I prefer composition over inheritance because it gives lower coupling and lets behaviour change independently. I use inheritance only for a genuine is-a relationship where I need polymorphism, such as `Manager` and `Developer` being `Employee`s. Inheriting purely for code reuse creates fragile hierarchies."
+ 
+[Composition example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/CompositionExample.cs)
+ 
 ---
----
-
-## Boxing And Unboxing
-
-**Boxing**
-
-- The process of converting a Value Type, variable (char, int etc.) to a Reference Type variable (object) is called Boxing.
-- Boxing is an implicit conversion process where a value type is wrapped inside an object instance and stored on the heap.
-- Value-type variables are generally stored on the stack when they are local variables. When they are fields within a reference type, they are part of the heap-allocated memory for the reference type.
-- Reference type variables store memory addresses (references) on the stack, while their actual data is stored on the heap (except in some optimizations like String Interning).
-
-**UnBoxing**
-
-- Unboxing is the process of explicitly converting a boxed object back into its original value type. It is an explicit conversion process. We can also say that the reverse process of boxing.
-
+ 
+## 10. Value Types vs Reference Types
+ 
+- **Value types** hold the actual data; assignment **copies the value**. Examples: `int`, `bool`, `double`, `char`, `struct`, `enum`, `DateTime`.
+- **Reference types** hold a **reference** to an object; assignment copies the reference, so two variables can point to the same object. Examples: `class`, `interface`, `delegate`, `array`, `string`, `object`.
+ 
 ```csharp
-    int num = 23;         // value type is int and assigned value 23
-    Object Obj = num;    // Boxing
-    int i = (int)Obj;    // Unboxing*
+int a = 5; int b = a; b = 10;          // a is still 5
+ 
+var p1 = new Person { Name = "A" };
+var p2 = p1; p2.Name = "B";            // p1.Name is also "B"
 ```
-- In unboxing first we create a Value Type integer i to unbox the value from obj. Unboxing requires explicit casting. The object must contain a valid boxed value of the correct type, or an InvalidCastException will be thrown.
-
-**Why we required boxing and unboxing:**
-
-- Sometimes an API needs an `object`, but you have a value type like `int`.
-- Boxing is needed when a value type needs to be treated as an object or another reference-type representation, because `object` can represent any C# type. Boxing copies the value into an object on the heap.
-- Unboxing retrieves the value type from that boxed object using an explicit cast. We see this mainly with APIs that accept `object`, non-generic collections, interfaces, and some reflection scenarios. In modern C#, we generally avoid unnecessary boxing because it can create allocations and impact performance, which is one reason generics such as `List<int>` are preferred.
-
-[Click here for Boxing and Unboxing Example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/BoxingUnboxingExample.cs)
-
----
----
-
-## Value Types vs Reference Types
-
-- The key difference is how they behave when they're assigned or passed around. A value type contains its actual value, so assigning it creates an independent copy. Examples are `int`, `bool`, `struct`, and `enum`.
-- A reference type variable contains a reference to an object, so assigning it copies the reference and both variables can point to the same object. Classes, arrays, and strings are examples of reference types.
-- I wouldn't define the distinction simply as stack versus heap. That's an implementation detail. A value type can exist inside a heap-allocated object, for example. The more important distinction is value semantics versus reference semantics.
-- This also explains boxing and unboxing: when a value type needs to be represented as an `object` or another compatible reference representation, it can be boxed. In modern C#, generics help avoid unnecessary boxing.
-- If the type represents a small value where copying should create an independent value, a struct may be appropriate. If it represents an entity with identity, complex state, mutability, or needs inheritance, I would generally use a class.
-
-| Concept | Value Type | Reference Type |
+ 
+| Concept | Value type | Reference type |
 | --- | --- | --- |
-| Examples | `int`, `bool`, `struct`, `enum` | `class`, `string`, `array` |
-| Variable contains | Actual value | Reference to object |
-| Assignment | Copies value | Copies reference |
-| Independent copy | Yes | No, unless explicitly cloned |
-| Can be `null`? | Normally no | Yes |
-| Heap? | Not necessarily | Objects generally allocated on managed heap |
-| Inheritance | Cannot inherit from another struct/class | Supports class inheritance |
-| Boxing | Can be boxed | Already reference type |
-| Typical use | Values | Entities/objects |
-
+| Variable holds | The value | A reference |
+| Assignment | Copy of value | Copy of reference |
+| `null` | Not by default (use `int?`, i.e. `Nullable<T>`) | Yes |
+| Inheritance | Implicitly derives from `System.ValueType`; can implement interfaces; can't be inherited | Full class inheritance |
+| Default equality | Value-based | Reference-based (unless overridden) |
+| Typical use | Small, immutable-like data | Entities with identity and behaviour |
+ 
+**Do not say "value types live on the stack, reference types on the heap."** That is an implementation detail and often false: a struct field inside a class lives on the heap, and locals may be enregistered or captured. Say **value semantics vs reference semantics**.
+ 
+`string` is a reference type with value-like behaviour: it is immutable and `==` compares content.
+ 
+**Class vs struct:** choose a struct for small (roughly ≤16 bytes), immutable, short-lived values. Choose a class otherwise. Records give value-based equality (`record` for reference, `record struct` for value).
+ 
 ---
+ 
+## 11. Boxing and Unboxing
+ 
+- **Boxing:** converting a value type to `object` (or an interface it implements). The value is **copied into a new heap object**. Implicit.
+- **Unboxing:** extracting the value type back from the object. **Explicit cast** required.
+ 
+```csharp
+int num = 23;
+object obj = num;      // boxing   (allocation + copy)
+int i = (int)obj;      // unboxing (type check + copy)
+```
+ 
+**Classic trap**
+ 
+```csharp
+object o = 5;          // boxed int
+long l = (long)o;      // ❌ InvalidCastException, since the box holds an int, not a long
+long ok = (int)o;      // ✅ unbox to int, then widen
+```
+ 
+You must unbox to the **exact original type**.
+ 
+**Why it matters**
+ 
+- Each boxing allocates on the heap, which adds GC pressure and costs performance in hot paths.
+- Common sources: non-generic collections (`ArrayList`), `string.Format` with value types in older code, casting a struct to an interface, `object` parameters.
+- Fix: use **generics** (`List<int>`, `Dictionary<K,V>`) and generic constraints.
+ 
+> **Interview answer:** "Boxing wraps a value type in a heap object so it can be treated as `object`; unboxing is the explicit cast back. It allocates and copies, so I avoid it in performance-sensitive code by using generics."
+ 
+[Boxing example](https://github.com/devswapnil1995/TopicDemoApp/blob/main/Modules/BoxingUnboxingExample.cs)
+ 
 ---
-
-## Fields
-
-A field is a variable declared inside a class.
-
-Example:
-
+ 
+## 12. `string` vs `StringBuilder`
+ 
+| | `string` | `StringBuilder` |
+| --- | --- | --- |
+| Mutability | **Immutable** | **Mutable** |
+| Change creates | A new object | Modifies an internal buffer |
+| Namespace | `System` | `System.Text` |
+| Best for | Fixed text, few concatenations | Many/repeated modifications, loops |
+| Thread safety | Immutable, so safe to share | Not thread-safe |
+ 
 ```csharp
-public class Product
-{
-    private int _stock;
-}
+// ❌ O(n²)-style copying in a big loop
+string result = "";
+for (int i = 0; i < 10000; i++) result += i;
+ 
+// ✅ Amortized appends
+var sb = new StringBuilder();
+for (int i = 0; i < 10000; i++) sb.Append(i);
+string final = sb.ToString();
 ```
-
-Here:
-
-```csharp
-private int _stock;
-```
-
-is a **field**.
-
-A common naming convention for private fields is:
-
-```text
-_stock
-_name
-_price
-```
-
+ 
+**Use `string` when:** small, simple concatenations (`firstName + " " + lastName`) or interpolation (`$"{a} {b}"`). The compiler optimizes these.
+ 
+**Use `StringBuilder` when:** concatenating in loops or building large output (reports, CSV, HTML, SQL).
+ 
+**Related facts**
+ 
+- **String interning:** identical literals can share one object.
+- `string.Join` / `string.Concat` are often better than manual loops for collections.
+- `StringBuilder` can be given an initial capacity (`new StringBuilder(1024)`) to reduce reallocations.
+- Never claim "`+` is always slow". The real question is: *am I repeatedly modifying a string in a loop?*
+ 
 ---
-
-### Fields vs Properties
-
-This is very important.
-
-`Field`
-
-```csharp
-private decimal _price;
-```
-
-`Property`
-
-```csharp
-public decimal Price { get; set; }
-```
-
-A property provides controlled access to data.
-
-Think:
-
-```text
-Field
- ↓
-Actual internal storage/state
-
-Property
- ↓
-Public access mechanism
-```
-
-Don't simply say:
-
-> Property is a variable.
-
-That's not technically accurate.
-
+ 
+## 13. Rapid-Fire Interview Q&A
+ 
+1. **Can we create an object of an abstract class?** No, but a derived class object can be held in an abstract-type reference.
+2. **Can an abstract class have a constructor?** Yes; it runs through the derived constructor chain.
+3. **Can an interface have fields?** No instance fields (static members are allowed since C# 8).
+4. **Can a class inherit multiple classes?** No. It can implement multiple interfaces.
+5. **Can a static class implement an interface?** No.
+6. **Can we instantiate a sealed class?** Yes.
+7. **Can a struct inherit from a class?** No. It can implement interfaces.
+8. **Can we override a non-virtual method?** No. We can only hide it with `new`.
+9. **Difference between `override` and `new`?** Override is runtime-resolved; `new` hides based on the reference type.
+10. **When does a static constructor run?** Once, before first instance creation or first static member access.
+11. **Is `private` constructor useful?** Yes: Singleton, factory methods, static-only classes.
+12. **`const` vs `readonly`?** Compile-time vs runtime assignment.
+13. **Is `string` a value or reference type?** Reference type, immutable, with value-like equality.
+14. **What happens if you unbox to the wrong type?** `InvalidCastException`.
+15. **Overloading vs overriding?** Compile-time vs runtime; signature differs vs same.
+16. **Why prefer composition?** Lower coupling, more flexibility, runtime swapping.
+17. **Abstract class vs interface, short?** Partial implementation and state for related types vs contract for any type.
+18. **Can interface members have access modifiers?** Public by default; non-public is possible only with default implementations (C# 8+).
+19. **What does `protected internal` mean?** Same assembly OR derived classes.
+20. **Why is `Singleton` often considered an anti-pattern?** Global state, hidden dependencies, harder tests. Prefer DI-managed singleton lifetime.
+ 
 ---
-
-***Why Properties?***
-
-Suppose we expose:
-
-```csharp
-public decimal Price;
-```
-
-Now anyone can directly modify it.
-
-But with:
-
-```csharp
-public decimal Price { get; set; }
-```
-
-we have a property abstraction.
-
-More importantly, properties can contain logic:
-
-```csharp
-public decimal Price
-{
-    get
-    {
-        return _price;
-    }
-
-    set
-    {
-        if (value < 0)
-            throw new ArgumentException("Price cannot be negative.");
-
-        _price = value;
-    }
-}
-```
-
-Now we control how the value is changed.
-
-This leads directly into **encapsulation**, which we'll formally cover in the next step.
-
-`private set`
-
-Another very important pattern:
-
-```csharp
-public int Id { get; private set; }
-```
-
-Now:
-
-```text
-Outside class
-    ↓
-Can GET
-    ↓
-Cannot SET
-
-Inside class
-    ↓
-Can GET
-    ↓
-Can SET
-```
-
-Example:
-
-```csharp
-public class Product
-{
-    public int Id { get; private set; }
-
-    public void SetId(int id)
-    {
-        Id = id;
-    }
-}
-```
-
-This is frequently used in domain models.
-
+ 
+## 14. Common Traps
+ 
+- Saying "value types live on the stack" as a rule.
+- Saying "`string +` is always bad".
+- Saying "interfaces cannot contain implementation" without mentioning C# 8 defaults.
+- Confusing `sealed` method with `sealed` class.
+- Confusing **abstraction** (design) with **encapsulation** (data protection).
+- Thinking `readonly` makes a referenced object immutable.
+- Forgetting that declaring a constructor removes the implicit default one.
+- Forgetting the constructor/initializer order in inheritance.
+ 
 ---
-
-***Why `private set` Is Useful***
-
-Suppose we have:
-
-```csharp
-public decimal Price { get; set; }
-```
-
-Any caller can do:
-
-```csharp
-product.Price = -500;
-```
-
-That's potentially invalid.
-
-Instead:
-
-```csharp
-public decimal Price { get; private set; }
-```
-
-means external code cannot arbitrarily modify the property.
-
-The class controls how its state changes.
-
-That's an important part of **encapsulation**.
-
------
------
-
-`readonly` means the field can be assigned:
-
-- At declaration
-- In the constructor
-
-but not arbitrarily later.
-
------
------

@@ -10226,3 +10226,3737 @@ Deterministic cleanup
 ```
 -----
 -----
+
+## How would you design a data pipeline to ingest, parse, and validate millions of real-time consumer purchase receipts daily without dropping data during peak spikes?
+
+### 1. What is the problem?
+
+We have millions of purchase receipts coming into our system every day.
+
+The system needs to:
+
+- Receive receipts
+- Handle sudden traffic spikes
+- Parse the receipt data
+- Validate the data
+- Store valid receipts
+- Handle invalid receipts
+- Retry failures
+- Avoid duplicate processing
+- Make sure we don't lose data
+
+The main challenge is:
+
+> How do we handle millions of receipts, especially when traffic suddenly increases, without losing any data or bringing down the system?
+
+---
+
+### 2. High-Level Architecture
+
+I would use an **asynchronous, queue-based architecture**.
+
+```text
+              Millions of Receipts
+                       |
+                       v
+                     API
+                       |
+                       v
+              Durable Message Queue
+              Azure Service Bus
+                       |
+          +------------+------------+
+          |            |            |
+          v            v            v
+      Worker 1     Worker 2     Worker 3
+          |            |            |
+          +------------+------------+
+                       |
+                       v
+                    Parse
+                       |
+                       v
+                   Validate
+                   /       \
+                  /         \
+                 v           v
+              Valid        Invalid
+                |             |
+                v             v
+            Database          DLQ
+```
+
+The important idea is:
+
+> Don't process the receipt completely inside the API request. Put it into a durable queue and process it asynchronously using background workers.
+
+---
+
+### 3. Step 1 — Receipt comes to API
+
+A receipt can come from:
+
+- Mobile application
+- Website
+- Partner system
+- External API
+
+The request reaches our API.
+
+```text
+Receipt
+   |
+   v
+API
+```
+
+The API should perform only basic checks.
+
+For example:
+
+- Authentication
+- Basic request validation
+- Generate/verify `ReceiptId`
+- Store raw receipt if required
+- Put the message into the queue
+
+We should avoid doing heavy parsing and validation inside the API request.
+
+Why?
+
+Because if the API receives thousands of requests at the same time, heavy processing can make the API slow or unavailable.
+
+---
+
+### 4. Step 2 — Put the Receipt into a Queue
+
+I would use a durable messaging system such as:
+
+**Azure Service Bus Queue**
+
+```text
+API
+ |
+ v
+Azure Service Bus Queue
+```
+
+Think of the queue as a **waiting area**.
+
+For example:
+
+Normal traffic:
+
+```text
+100 receipts/sec
+      |
+      v
+    Queue
+      |
+      v
+  Processing
+```
+
+During a spike:
+
+```text
+10,000 receipts/sec
+       |
+       v
+     Queue
+       |
+       v
+  Processing
+```
+
+The queue can temporarily hold the messages while workers process them.
+
+This prevents the API and downstream systems from being overwhelmed.
+
+---
+
+### 5. Why do we need a Queue?
+
+The main reason is **traffic spikes**.
+
+Imagine normally we receive:
+
+```text
+10,000 receipts/minute
+```
+
+But during a major event we suddenly receive:
+
+```text
+100,000 receipts/minute
+```
+
+If the API directly processes every receipt:
+
+```text
+Receipts
+   |
+   v
+API
+   |
+   v
+Database
+
+          System overloaded
+                |
+                v
+             Failure
+```
+
+Instead:
+
+```text
+Receipts
+   |
+   v
+API
+   |
+   v
+Queue
+   |
+   v
+Workers
+```
+
+The queue absorbs the temporary spike.
+
+Workers can then process the messages at a controlled rate.
+
+---
+
+### 6. Step 3 — Workers Process the Queue
+
+We use background workers to consume messages from the queue.
+
+```text
+                 Queue
+                   |
+       +-----------+-----------+
+       |           |           |
+       v           v           v
+   Worker 1    Worker 2    Worker 3
+```
+
+Each worker processes different messages.
+
+For example:
+
+```text
+Queue:
+
+Receipt A
+Receipt B
+Receipt C
+Receipt D
+
+Worker 1 → Receipt A
+Worker 2 → Receipt B
+Worker 3 → Receipt C
+Worker 1 → Receipt D
+```
+
+This allows us to process many receipts in parallel.
+
+---
+
+### 7. Horizontal Scaling
+
+If traffic increases, we can add more workers.
+
+Normal traffic:
+
+```text
+Queue
+  |
+  +-- Worker 1
+  +-- Worker 2
+```
+
+High traffic:
+
+```text
+Queue
+  |
+  +-- Worker 1
+  +-- Worker 2
+  +-- Worker 3
+  +-- Worker 4
+  +-- Worker 5
+  +-- Worker 6
+```
+
+This is called **horizontal scaling**.
+
+We can scale workers based on things such as:
+
+- Queue length
+- Number of waiting messages
+- Message processing latency
+- CPU
+- Memory
+
+---
+
+### 8. Step 4 — Parse the Receipt
+
+The worker takes the receipt and converts it into our expected format.
+
+For example, raw receipt:
+
+```text
+Walmart
+$125.50
+2026-10-06
+```
+
+After parsing:
+
+```json
+{
+  "receiptId": "12345",
+  "merchant": "Walmart",
+  "amount": 125.50,
+  "date": "2026-10-06"
+}
+```
+
+Now the application has structured data that it can validate.
+
+---
+
+### 9. Step 5 — Validate the Receipt
+
+After parsing, we validate the receipt.
+
+For example:
+
+```text
+Is ReceiptId present?       Yes
+Is merchant present?        Yes
+Is amount valid?            Yes
+Is date valid?              Yes
+Is receipt duplicate?       No
+```
+
+If everything is valid:
+
+```text
+Valid
+  |
+  v
+Database
+```
+
+If the receipt is invalid:
+
+```text
+Invalid
+   |
+   v
+Dead Letter Queue
+```
+
+---
+
+### 10. What is a Dead Letter Queue?
+
+A **Dead Letter Queue (DLQ)** stores messages that could not be successfully processed.
+
+For example:
+
+```text
+Receipt
+   |
+   v
+Worker
+   |
+   v
+Validation failed
+   |
+   v
+Retry
+   |
+   v
+Retry
+   |
+   v
+Retry
+   |
+   v
+Dead Letter Queue
+```
+
+We don't simply delete the failed receipt.
+
+The DLQ allows developers/operations teams to investigate the problem and potentially reprocess the message later.
+
+---
+
+### 11. What happens if Database/API processing fails?
+
+Suppose the worker tries to save the receipt but the database is temporarily unavailable.
+
+We should retry.
+
+```text
+Worker
+   |
+   v
+Database
+   |
+   X
+Failure
+   |
+   v
+Retry
+   |
+   v
+Database
+   |
+   X
+Failure
+   |
+   v
+Retry
+   |
+   v
+Database
+   |
+   v
+Success
+```
+
+Usually, we use **retry with exponential backoff**.
+
+For example:
+
+```text
+Attempt 1 → immediately
+Attempt 2 → after 2 seconds
+Attempt 3 → after 4 seconds
+Attempt 4 → after 8 seconds
+```
+
+If it continues failing after the configured retry limit, send the message to the DLQ.
+
+---
+
+### 12. How do we prevent duplicate processing?
+
+This is very important in a distributed system.
+
+Suppose:
+
+```text
+ReceiptId = 123
+```
+
+The worker successfully saves it to the database.
+
+But before the worker confirms the message is processed, the worker crashes.
+
+The queue may deliver the same message again.
+
+Now we could process:
+
+```text
+Receipt 123
+Receipt 123
+```
+
+To handle this, we use **idempotency**.
+
+The system should recognize:
+
+> "Receipt 123 has already been processed."
+
+We can use a unique `ReceiptId` / idempotency key in the database.
+
+For example:
+
+```text
+ReceiptId = 123
+
+First processing:
+123 → INSERT → Success
+
+Second processing:
+123 → Already exists → Don't create duplicate
+```
+
+A unique database constraint can also protect us against duplicate records.
+
+---
+
+### 13. Queue vs Topic
+
+This is an important interview concept.
+
+### Queue
+
+A queue is generally used when **one message needs to be processed by one consumer/processing flow**.
+
+```text
+                Queue
+                  |
+        +---------+---------+
+        |         |         |
+        v         v         v
+     Worker 1  Worker 2  Worker 3
+```
+
+The workers compete for messages.
+
+For example:
+
+```text
+Receipt A → Worker 1
+Receipt B → Worker 2
+Receipt C → Worker 3
+```
+
+Each receipt is processed by one worker.
+
+### Topic
+
+A topic is useful when **the same message needs to be consumed by multiple independent systems**.
+
+```text
+                 Receipt
+                    |
+                    v
+                  Topic
+             +------+------+
+             |      |      |
+             v      v      v
+          Fraud  Billing Analytics
+          Service Service Service
+```
+
+For example, when a receipt arrives:
+
+- Fraud service needs it
+- Billing service needs it
+- Analytics service needs it
+
+All of them should receive their own copy.
+
+### Easy way to remember
+
+> **Queue = One processing flow**
+
+> **Topic = Multiple subscribers**
+
+---
+
+### 14. Queue vs Topic in Azure Service Bus
+
+Azure Service Bus supports both:
+
+```text
+Service Bus
+   |
+   +-- Queue
+   |
+   +-- Topic
+          |
+          +-- Subscription 1
+          +-- Subscription 2
+          +-- Subscription 3
+```
+
+A topic can have multiple subscriptions.
+
+Each subscription receives messages independently.
+
+---
+
+### 15. What if we need multiple downstream systems?
+
+If our requirement changes to:
+
+```text
+Receipt
+   |
+   v
+Topic
+   |
+   +----> Fraud Detection
+   |
+   +----> Analytics
+   |
+   +----> Customer Insights
+   |
+   +----> Notification
+```
+
+Then I would prefer a **Topic** instead of a single queue.
+
+So the choice depends on the requirement.
+
+---
+
+### 16. Alternatives to Azure Service Bus
+
+Azure Service Bus is not the only messaging technology.
+
+### Azure Storage Queue
+
+Good for:
+
+- Simple background processing
+- Basic asynchronous workloads
+- Simple queue requirements
+- Lower-cost scenarios
+
+```text
+API
+ |
+ v
+Storage Queue
+ |
+ v
+Worker
+```
+
+It is simpler than Service Bus but has fewer advanced messaging capabilities.
+
+---
+
+### Azure Event Hubs
+
+Event Hubs is designed for **very high-volume event streaming**.
+
+```text
+Millions of Events
+        |
+        v
+   Event Hubs
+        |
+   +----+----+
+   |         |
+   v         v
+Consumer   Consumer
+```
+
+Good for:
+
+- Real-time streaming
+- Very high event volume
+- Telemetry
+- IoT
+- Clickstream
+- Analytics
+
+If receipts are treated as a very high-volume event stream, Event Hubs could be considered.
+
+---
+### Final Architecture
+
+Putting everything together:
+
+```text
+                 Millions of Receipts
+                         |
+                         v
+                       API
+                         |
+                         v
+              +---------------------+
+              | Durable Message     |
+              | Queue / Topic       |
+              +---------------------+
+                         |
+              +----------+----------+
+              |          |          |
+              v          v          v
+           Worker 1   Worker 2   Worker 3
+              |          |          |
+              +----------+----------+
+                         |
+                         v
+                       Parse
+                         |
+                         v
+                     Validate
+                    /         \
+                   /           \
+                  v             v
+               Valid          Invalid
+                 |               |
+                 v               v
+             Database          DLQ
+```
+
+During a traffic spike:
+
+```text
+Traffic Spike
+     |
+     v
+Queue grows temporarily
+     |
+     v
+Autoscale workers
+     |
+     v
+Workers process messages
+     |
+     v
+Queue returns to normal
+```
+
+---
+---
+
+## How do you manage concurrency in a distributed system?
+
+Concurrency is **not only a microservices problem**.
+
+It can happen in:
+
+- Monolith
+- Modular Monolith
+- Microservices
+- Multiple API instances
+- Background workers
+- Distributed systems
+
+For example, two requests try to update the same user at almost the same time:
+
+```text
+Request A ──┐
+            ├──> User 123
+Request B ──┘
+```
+
+Both requests read:
+
+```text
+UserId = 123
+Balance = 100
+```
+
+Request A wants to change it to `150`.
+
+Request B wants to change it to `120`.
+
+Without concurrency control, one update can overwrite the other.
+
+This is called a **race condition / lost update**.
+
+---
+
+### 1. Optimistic Concurrency — Usually My First Choice
+
+> Allow multiple requests to read the data, but before updating, check whether somebody else has changed it.
+
+In SQL Server / Azure SQL, we can use a **`rowversion`** column.
+
+Example:
+
+```text
+UserId | Name    | Balance | RowVersion
+----------------------------------------
+123    | Swapnil | 100     | 0x00000005
+```
+
+Request A reads:
+
+```text
+Balance = 100
+RowVersion = 0x00000005
+```
+
+Request B also reads:
+
+```text
+Balance = 100
+RowVersion = 0x00000005
+```
+
+Request A updates first.
+
+Conceptually:
+
+```sql
+UPDATE Users
+SET Balance = 150
+WHERE UserId = 123
+AND RowVersion = 0x00000005;
+```
+
+The update succeeds.
+
+SQL Server automatically generates a new `rowversion`.
+
+```text
+Balance = 150
+RowVersion = 0x00000006
+```
+
+Now Request B tries to update using the old version:
+
+```sql
+UPDATE Users
+SET Balance = 120
+WHERE UserId = 123
+AND RowVersion = 0x00000005;
+```
+
+No row is updated because the current version is different.
+
+We detect this as a concurrency conflict.
+
+The API can return:
+
+```text
+HTTP 409 Conflict
+```
+
+and the client can refresh the data and retry if appropriate.
+
+---
+
+### 2. EF Core + SQL Server
+
+In .NET / EF Core, we can represent the SQL Server `rowversion`:
+
+```csharp
+public class User
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; }
+
+    public decimal Balance { get; set; }
+
+    public byte[] RowVersion { get; set; }
+}
+```
+
+Configure it as a row-version/concurrency token.
+
+For example:
+
+```csharp
+modelBuilder.Entity<User>()
+    .Property(x => x.RowVersion)
+    .IsRowVersion();
+```
+
+EF Core then generates an update that includes the original concurrency value.
+
+Conceptually:
+
+```sql
+UPDATE Users
+SET Balance = @Balance
+WHERE Id = @Id
+AND RowVersion = @OriginalRowVersion;
+```
+
+If another request already changed the record, EF Core detects that no row was updated and throws:
+
+```text
+DbUpdateConcurrencyException
+```
+
+We can catch that and return `409 Conflict`.
+
+---
+
+### 3. Why is it called Optimistic?
+
+Because we assume:
+
+> Most of the time, conflicts won't happen.
+
+We don't lock the record while someone is reading it.
+
+Multiple requests can work at the same time.
+
+```text
+Request A                 Request B
+
+Read Version 5            Read Version 5
+      ↓                         ↓
+Do some work               Do some work
+      ↓                         ↓
+Update Version 5           Update Version 5
+      ↓                         ↓
+Success                    Conflict
+```
+
+This works well when conflicts are relatively uncommon.
+
+---
+
+### 4. Pessimistic Concurrency / Database Locks
+
+Another approach is:
+
+> Lock the data while I'm working with it so another transaction has to wait.
+
+For SQL Server / Azure SQL, database transactions and locking mechanisms can be used.
+
+Conceptually:
+
+```text
+Request A
+   |
+   v
+Begin Transaction
+   |
+   v
+Acquire Lock
+   |
+   v
+Update User
+   |
+   v
+Commit
+   |
+   v
+Release Lock
+```
+
+Meanwhile:
+
+```text
+Request B
+   |
+   v
+Try to update same row
+   |
+   v
+Wait for lock
+```
+
+This can be useful when conflicts are frequent or the operation must be strictly serialized.
+
+However, excessive locking can cause:
+
+- Blocking
+- Deadlocks
+- Lower throughput
+
+So I wouldn't automatically use pessimistic locking everywhere.
+
+---
+
+### 5. Transactions and Isolation Levels
+
+SQL Server provides transaction isolation levels to control how concurrent transactions interact.
+
+Common isolation levels are:
+
+```text
+READ UNCOMMITTED
+READ COMMITTED
+REPEATABLE READ
+SERIALIZABLE
+SNAPSHOT
+```
+
+For example, `SERIALIZABLE` provides strong isolation but can increase locking/blocking and reduce concurrency.
+
+So I would choose the isolation level based on the business requirement rather than always using the strongest level.
+
+---
+
+### 6. Atomic Database Operations
+
+Sometimes we don't need optimistic or pessimistic locking at all.
+
+If the operation can be performed atomically by SQL Server, that's often the simplest solution.
+
+For example, suppose we need to increase a balance by 10.
+
+Instead of:
+
+```text
+Read Balance = 100
+      ↓
+Application adds 10
+      ↓
+Write Balance = 110
+```
+
+we can do:
+
+```sql
+UPDATE Accounts
+SET Balance = Balance + 10
+WHERE AccountId = 123;
+```
+
+The database performs the operation atomically.
+
+This avoids the classic:
+
+```text
+Read → Modify → Write
+```
+
+race condition.
+
+---
+
+### 7. Distributed Locks
+
+Now consider a different problem.
+
+Suppose we have multiple application instances:
+
+```text
+                  Load Balancer
+                 /      |      \
+                /       |       \
+               v        v        v
+          Server A   Server B   Server C
+```
+
+We need to ensure that only **one server** performs a particular operation.
+
+A normal C#:
+
+```csharp
+lock(...)
+```
+
+is not enough.
+
+Why?
+
+Because the lock exists only inside Server A's memory.
+
+Server B doesn't know about it.
+
+So we need a **distributed lock**.
+
+Possible technologies include:
+
+- Redis
+- etcd
+- ZooKeeper
+- Consul
+
+---
+
+### 8. Redis Distributed Lock
+
+Conceptually:
+
+```text
+Server A ──┐
+           |
+           v
+         Redis
+           ^
+           |
+Server B ──┘
+```
+
+Server A:
+
+```text
+Acquire lock: user-123
+        ↓
+      Success
+        ↓
+   Perform operation
+        ↓
+    Release lock
+```
+
+Server B:
+
+```text
+Acquire lock: user-123
+        ↓
+       Locked
+        ↓
+       Wait
+```
+
+This ensures that only one server performs the protected operation at a time.
+
+---
+
+### 9. But Don't Automatically Use Redis Lock
+
+This is an important senior-level point.
+
+If the problem is simply:
+
+> Two requests are updating the same row in SQL Server.
+
+I would normally prefer **SQL Server's own concurrency mechanisms**.
+
+For example:
+
+```text
+SQL Server / Azure SQL
+        |
+        +-- rowversion
+        +-- transactions
+        +-- locking
+        +-- isolation levels
+        +-- atomic updates
+```
+
+Rather than:
+
+```text
+Application
+     ↓
+Redis Lock
+     ↓
+SQL Server
+```
+
+Adding Redis introduces another distributed dependency.
+
+So my first question would be:
+
+> **Can SQL Server safely solve this concurrency problem itself?**
+
+If yes, I'd generally prefer that.
+
+---
+
+### 10. When Would I Use a Distributed Lock?
+
+Distributed locking is more useful when the thing I'm protecting is a **distributed operation**, rather than simply updating one SQL row.
+
+For example:
+
+```text
+Only one server should:
+    ↓
+Generate a large report
+```
+
+or:
+
+```text
+Only one server should:
+    ↓
+Run a scheduled job
+```
+
+or:
+
+```text
+Only one server should:
+    ↓
+Process a particular distributed resource
+```
+
+Then a distributed lock can make sense.
+
+---
+
+### 11. Queue-Based Concurrency Control
+
+Another option is to serialize operations through a queue.
+
+For example:
+
+```text
+Requests
+   |
+   v
+Queue
+   |
+   v
+Worker
+   |
+   v
+SQL Server
+```
+
+If operations for the same resource are processed sequentially, we reduce concurrency conflicts.
+
+For example:
+
+```text
+Customer 123
+
+Update A
+Update B
+Update C
+
+        ↓
+
+Queue
+
+        ↓
+
+Update A
+        ↓
+Update B
+        ↓
+Update C
+```
+
+For high-scale systems, we can partition messages by a key such as `UserId` or `AccountId`, so operations for the same resource are kept in order while different resources can still be processed in parallel.
+
+---
+
+### 12. Decision-Making Approach
+
+When I see a concurrency problem, I wouldn't immediately say:
+
+> Use Redis.
+
+I'd evaluate it in this order:
+
+```text
+                Concurrency Problem
+                        |
+                        v
+           Can SQL do it atomically?
+                   /          \
+                 Yes           No
+                  |             |
+                  v             v
+          Atomic UPDATE     Continue
+                                |
+                                v
+                    Is it a DB resource?
+                                |
+                               Yes
+                                |
+                                v
+                   Optimistic Concurrency
+                       / RowVersion
+                                |
+                                v
+                     Do we need stronger
+                         serialization?
+                                |
+                               Yes
+                                |
+                                v
+                    Transaction / Locking
+                                |
+                                v
+                  Is this a distributed
+                     operation across
+                     multiple servers?
+                                |
+                               Yes
+                                |
+                                v
+                    Distributed Lock
+                       Redis / etcd
+```
+
+Another option:
+
+```text
+Can the work be serialized?
+        |
+       Yes
+        |
+        v
+Queue / Partitioning
+```
+
+> RowVersion is automatically generated by SQL Server whenever the row is inserted or modified, but optimistic concurrency only works when the original RowVersion is included in the update condition. EF Core handles this automatically when the property is configured as a concurrency token.
+
+---
+---
+
+## How do you diagnose and optimize a slow-running SQL query processing tens of millions of rows?
+
+> How do you diagnose and optimize a slow-running SQL query processing tens of millions of rows? How do you pick between indexing, partitioning, and read replicas?
+
+Context: **Microsoft SQL Server / Azure SQL**
+
+---
+
+### 1. Understand the Problem
+
+Suppose we have:
+
+```text
+Orders / Transactions / Receipts
+        ↓
+50+ million rows
+        ↓
+Query takes 30 seconds
+```
+
+The first thing I would **not** do is immediately add an index.
+
+I would first understand:
+
+- How long does the query take?
+- How many rows does it return?
+- How many rows does SQL Server actually read?
+- Is CPU high?
+- Is I/O high?
+- Is the query waiting because of blocking?
+- Is the execution plan efficient?
+- Are indexes being used?
+- Are statistics up to date?
+
+> First diagnose the bottleneck, then choose the solution.
+
+---
+
+### 2. Measure the Query
+
+For SQL Server, I can use:
+
+```sql
+SET STATISTICS IO ON;
+SET STATISTICS TIME ON;
+
+SELECT *
+FROM Orders
+WHERE CustomerId = 123;
+```
+
+This helps me understand:
+
+- Logical reads
+- CPU time
+- Elapsed time
+- I/O activity
+
+I would also check the **Actual Execution Plan**.
+
+---
+
+### 3. Check the Actual Execution Plan
+
+The execution plan shows how SQL Server is executing the query.
+
+For example:
+
+```text
+Table Scan
+     ↓
+50 million rows
+     ↓
+Filter
+     ↓
+100 rows
+```
+
+This could indicate that SQL Server is reading far more data than necessary.
+
+A better plan might be:
+
+```text
+Index Seek
+     ↓
+100 matching rows
+     ↓
+Return
+```
+
+### Important operators to investigate
+
+- Table Scan
+- Index Scan
+- Index Seek
+- Key Lookup
+- Sort
+- Hash Match
+- Nested Loops
+- Merge Join
+- Parallelism
+- Memory spills
+- Large memory grants
+
+> **Don't automatically assume that a scan is bad.** If a query needs most of the table, a scan may actually be the correct plan.
+
+---
+
+### 4. Check Whether We Are Reading Too Much Data
+
+Suppose:
+
+```text
+Table = 50 million rows
+
+Query needs = 100 rows
+```
+
+But SQL Server reads:
+
+```text
+50 million rows
+```
+
+That's a potential performance problem.
+
+I would ask:
+
+> **Can SQL Server find the required rows directly?**
+
+This is where indexing can help.
+
+---
+
+### 5. Check Indexes
+
+Suppose we frequently execute:
+
+```sql
+SELECT *
+FROM Orders
+WHERE CustomerId = 123;
+```
+
+If there is no useful index on `CustomerId`, SQL Server may need to scan many rows.
+
+We could consider:
+
+```sql
+CREATE INDEX IX_Orders_CustomerId
+ON Orders(CustomerId);
+```
+
+Now SQL Server may be able to perform an:
+
+```text
+Index Seek
+```
+
+instead of scanning a large portion of the table.
+
+---
+
+### 6. Don't Blindly Add Indexes
+
+Indexes improve reads, but they also have a cost.
+
+Every additional index can:
+
+- Consume storage
+- Increase INSERT cost
+- Increase UPDATE cost
+- Increase DELETE cost
+- Require index maintenance
+
+For example:
+
+```text
+Read-heavy table
+    ↓
+Additional indexes may help
+
+Write-heavy table
+    ↓
+Too many indexes may hurt
+```
+
+So I would look at the overall workload before adding an index.
+
+---
+
+### 7. Covering Index
+
+Suppose we have:
+
+```sql
+SELECT CustomerId, OrderDate, Amount
+FROM Orders
+WHERE CustomerId = 123;
+```
+
+We could create:
+
+```sql
+CREATE INDEX IX_Orders_CustomerId
+ON Orders(CustomerId)
+INCLUDE (OrderDate, Amount);
+```
+
+This is a **covering index**.
+
+The index contains the columns needed by the query, so SQL Server may not need to go back to the base table.
+
+This can reduce expensive **Key Lookups**.
+
+---
+
+### 8. Check the Query Itself
+
+Sometimes the index is not the problem.
+
+The SQL query itself may be inefficient.
+
+For example:
+
+```sql
+SELECT *
+FROM Orders
+WHERE YEAR(OrderDate) = 2026;
+```
+
+Applying a function to the column can make it harder for SQL Server to efficiently use an index on `OrderDate`.
+
+A better approach is:
+
+```sql
+SELECT *
+FROM Orders
+WHERE OrderDate >= '20260101'
+  AND OrderDate < '20270101';
+```
+
+This is more **SARGable** and can allow SQL Server to use an index more effectively.
+
+---
+
+### 9. Check Joins
+
+For queries involving multiple tables, I would check:
+
+- Are join columns indexed?
+- How many rows are being joined?
+- Is SQL Server choosing an appropriate join strategy?
+- Are there unnecessary joins?
+- Are filters applied efficiently?
+
+Example:
+
+```sql
+SELECT *
+FROM Orders o
+JOIN Customers c
+    ON o.CustomerId = c.Id
+WHERE c.Country = 'US';
+```
+
+I would investigate:
+
+```text
+Customers.Id
+Orders.CustomerId
+Customers.Country
+```
+
+and the execution plan to see how SQL Server is performing the join.
+
+---
+
+### 10. Check Statistics
+
+SQL Server uses statistics to estimate how many rows a query will return.
+
+For example:
+
+```text
+Actual rows:
+10,000,000
+
+SQL Server estimates:
+100
+```
+
+A bad estimate can lead SQL Server to choose a poor execution plan.
+
+I would check whether:
+
+- Statistics are outdated
+- Statistics are missing
+- Cardinality estimates are incorrect
+- The execution plan changed because of different data distribution
+
+SQL Server has automatic statistics maintenance, but important production queries should still be investigated when estimates look incorrect.
+
+---
+
+### 11. Check Blocking and Deadlocks
+
+Sometimes the query isn't actually slow.
+
+It is simply **waiting**.
+
+For example:
+
+```text
+Transaction A
+     ↓
+Holding lock
+     ↓
+Transaction B
+     ↓
+Waiting...
+```
+
+I would check:
+
+- Blocking
+- Lock waits
+- Deadlocks
+- Long-running transactions
+
+If blocking is the issue, adding an index may not solve the actual problem.
+
+---
+
+### 12. Use Query Store
+
+For production SQL Server / Azure SQL workloads, **Query Store** is extremely useful.
+
+It can help identify:
+
+- Frequently executed queries
+- Slow queries
+- Query duration
+- CPU usage
+- Logical reads
+- Execution plans
+- Plan changes
+- Query regressions
+
+Example:
+
+```text
+Yesterday:
+Query = 200 ms
+
+Today:
+Query = 8 seconds
+```
+
+Query Store can help determine whether the execution plan changed.
+
+---
+
+### 13. Now Choose the Right Solution
+
+After diagnosing the problem, I decide between:
+
+1. Indexing
+2. Partitioning
+3. Read replicas / read scaling
+
+These solve **different problems**.
+
+---
+
+### 14. Indexing
+
+Use indexing when:
+
+> **The query cannot efficiently find the required rows.**
+
+Example:
+
+```text
+50 million rows
+       ↓
+Query needs 100 rows
+       ↓
+No useful index
+       ↓
+Large scan
+```
+
+After adding an appropriate index:
+
+```text
+50 million rows
+       ↓
+Index Seek
+       ↓
+100 rows
+```
+
+### Think:
+
+> **Index = Find specific data faster**
+
+---
+
+### 15. Partitioning
+
+Partitioning is useful when the table itself is extremely large and queries commonly filter using a partitioning key.
+
+For example:
+
+```text
+Transactions
+500 million rows
+```
+
+Most queries might filter by:
+
+```sql
+WHERE TransactionDate >= '2026-10-01'
+AND TransactionDate < '2026-11-01'
+```
+
+We could partition the table by date.
+
+Conceptually:
+
+```text
+Transactions
+    |
+    +-- 2024
+    |
+    +-- 2025
+    |
+    +-- 2026
+          |
+          +-- Jan
+          +-- Feb
+          +-- Mar
+          +-- ...
+```
+
+SQL Server can potentially use **partition elimination**, meaning it doesn't need to scan irrelevant partitions.
+
+### Think:
+
+> **Partitioning = Divide a huge table into logical pieces**
+
+Important:
+
+> **Partitioning is not automatically a replacement for indexing.**
+
+You may still need indexes on partitioned tables.
+
+---
+
+### 16. Read Replicas / Read Scaling
+
+Read replicas solve a different problem.
+
+Suppose the query itself is already efficient, but the database has a huge amount of read traffic:
+
+```text
+10,000 reads/sec
++
+2,000 writes/sec
+```
+
+The primary database may become overloaded.
+
+We can route appropriate read-only workloads to replicas/read-scale endpoints.
+
+Conceptually:
+
+```text
+                 Primary
+                /       \
+            Writes       Reads
+              |            |
+              |       Read Replica
+              |       Read Replica
+              |
+              v
+           Database
+```
+
+This reduces read pressure on the primary.
+
+### Think:
+
+> **Read Replica = Handle more read traffic**
+
+---
+
+### 17. Read Replica Does NOT Fix a Bad Query
+
+Suppose we have an inefficient query:
+
+```sql
+SELECT *
+FROM Orders
+WHERE YEAR(OrderDate) = 2026;
+```
+
+Moving the query to a read replica doesn't automatically make the query efficient.
+
+We may simply have:
+
+```text
+Bad Query
+    ↓
+Read Replica
+    ↓
+Still Bad Query
+```
+
+So I would optimize the query first.
+
+Read scaling is mainly for **overall database read workload**, not fixing an inefficient individual query.
+
+---
+
+### 18. Simple Decision Table
+
+| Problem | Possible Solution |
+|---|---|
+| Query cannot efficiently find rows | **Index** |
+| Query needs fewer columns | **Covering Index / Query Change** |
+| Huge table + common range filtering | **Partitioning** |
+| Very high overall read workload | **Read Replicas / Read Scaling** |
+| Query plan changed unexpectedly | **Query Store / Plan Investigation** |
+| Incorrect row estimates | **Statistics** |
+| Query waiting for another transaction | **Blocking / Lock Investigation** |
+| Inefficient SQL | **Rewrite Query** |
+
+---
+
+### 19. Real-World Troubleshooting Process
+
+I would follow this order:
+
+```text
+Slow Query
+    ↓
+1. Measure
+    ↓
+2. Check Actual Execution Plan
+    ↓
+3. Check STATISTICS IO / TIME
+    ↓
+4. Check Query Store
+    ↓
+5. Check Indexes
+    ↓
+6. Check Query / Joins / SARGability
+    ↓
+7. Check Statistics
+    ↓
+8. Check Blocking / Deadlocks
+    ↓
+9. Optimize
+    ↓
+10. Test Again
+    ↓
+11. Monitor in Production
+```
+
+Only after diagnosing the actual bottleneck would I consider larger architectural changes such as partitioning or read scaling.
+
+---
+---
+
+## Design a Multi-Layer Caching Strategy for a Global Analytics Reporting Dashboard
+
+> **Design a multi-layer caching strategy for a global analytics reporting dashboard. How do you handle cache invalidation and the "cache stampede" problem?**
+
+**Context:** .NET + Angular + Azure + SQL Server / Azure SQL
+
+---
+
+### 1. What is the Problem?
+
+Imagine our analytics dashboard shows:
+
+- Revenue
+- Orders
+- Users
+- Conversion Rate
+- Sales by Country
+- Sales by Month
+
+Some of these reports may require expensive queries over millions of rows.
+
+If 10,000 users open the dashboard at the same time, we don't want:
+
+```text
+10,000 Users
+      ↓
+10,000 API Requests
+      ↓
+10,000 SQL Queries
+      ↓
+SQL Server Overloaded
+```
+
+Instead, we use **multiple cache layers**.
+
+---
+
+### 2. What is Multi-Layer Caching?
+
+Instead of having only one cache, we cache data at different levels.
+
+A simple architecture:
+
+```text
+Angular / Browser
+       ↓
+CDN / Edge Cache
+       ↓
+.NET API
+       ↓
+In-Memory Cache
+       ↓
+Redis
+       ↓
+SQL Server / Azure SQL
+```
+
+Each layer has a different purpose.
+
+The general idea is:
+
+> **Try the fastest/cheapest cache first and only go to the database when necessary.**
+
+---
+
+### 3. Layer 1 — Browser / Angular Cache
+
+The first cache can be the user's browser or Angular application.
+
+For data that doesn't change frequently, Angular can temporarily keep the response.
+
+Example:
+
+```text
+User opens dashboard
+       ↓
+API Call
+       ↓
+Data returned
+       ↓
+Angular stores result
+       ↓
+User opens same dashboard again
+       ↓
+Use cached result
+```
+
+Good candidates:
+
+- User preferences
+- Dashboard configuration
+- Static metadata
+- Data that can tolerate some staleness
+
+We should not rely on browser caching for sensitive or highly dynamic data.
+
+---
+
+### 4. Layer 2 — CDN / Edge Cache
+
+For a global application, we can use an edge caching layer such as Azure Front Door/CDN for suitable responses.
+
+Example:
+
+```text
+India User ─────┐
+US User ────────┼──> Edge Cache
+UK User ────────┘
+                     ↓
+                    API
+```
+
+If the same report is requested frequently and some staleness is acceptable, it can be served closer to the user.
+
+Benefits:
+
+- Lower latency
+- Less API traffic
+- Less backend load
+
+Not every dashboard response should be CDN cached.
+
+---
+
+### 5. Layer 3 — Application Memory Cache
+
+Inside the .NET API, we can use an in-memory cache.
+
+For example:
+
+```text
+.NET API
+   ↓
+MemoryCache
+```
+
+If the same API instance receives the same request again:
+
+```text
+Request
+   ↓
+Memory Cache
+   ↓
+Return immediately
+```
+
+This is very fast.
+
+However, there is an important limitation.
+
+Suppose we have multiple API servers:
+
+```text
+Server 1 → Memory Cache A
+Server 2 → Memory Cache B
+Server 3 → Memory Cache C
+Server 4 → Memory Cache D
+```
+
+Each server has its own cache.
+
+The caches are not shared.
+
+Therefore, memory cache is useful for **local, short-lived caching**, but it should not be our only distributed cache.
+
+---
+
+### 6. Layer 4 — Redis Distributed Cache
+
+For a distributed .NET application, we can use **Redis**, such as Azure Cache for Redis.
+
+```text
+              .NET APIs
+            /     |     \
+           /      |      \
+      Server 1 Server 2 Server 3
+           \      |      /
+            \     |     /
+              Redis
+```
+
+All API instances can access the same cache.
+
+For example:
+
+```text
+Dashboard Revenue
+       ↓
+     Redis
+       ↓
+ Cached Result
+```
+
+This is especially useful for expensive analytics reports.
+
+---
+
+### 7. Layer 5 — SQL Server / Azure SQL
+
+If the data isn't available in any cache, we finally go to the database.
+
+```text
+Angular
+   ↓
+API
+   ↓
+Memory Cache
+   ↓
+Redis
+   ↓
+SQL Server / Azure SQL
+```
+
+SQL Server / Azure SQL remains the **source of truth**.
+
+---
+
+### 8. Complete Multi-Layer Architecture
+
+```text
+                    Global Users
+                         |
+                         v
+                 Browser / Angular
+                         |
+                         v
+                   CDN / Edge
+                         |
+                         v
+                     .NET API
+                         |
+                         v
+                 Local Memory Cache
+                         |
+                    Cache Miss
+                         |
+                         v
+                      Redis
+                         |
+                    Cache Miss
+                         |
+                         v
+                SQL Server / Azure SQL
+```
+
+---
+
+### 9. Cache Hit
+
+Suppose the user requests:
+
+```text
+GET /dashboard/revenue
+```
+
+If the data exists in Redis:
+
+```text
+Request
+   ↓
+Memory Cache ❌
+   ↓
+Redis ✓
+   ↓
+Return Data
+```
+
+SQL Server is not queried.
+
+This reduces database load.
+
+---
+
+### 10. Cache Miss
+
+Suppose the data isn't available in any cache.
+
+```text
+Request
+   ↓
+Memory Cache ❌
+   ↓
+Redis ❌
+   ↓
+SQL Server ✓
+   ↓
+Generate Report
+   ↓
+Store Result in Redis
+   ↓
+Return Response
+```
+
+The next request can get the result from Redis.
+
+---
+
+### 11. Cache-Aside Pattern
+
+For an analytics dashboard, a common approach is the **Cache-Aside Pattern**.
+
+Flow:
+
+```text
+Request
+   ↓
+Check Cache
+   |
+   +---- HIT ----> Return
+   |
+   +---- MISS
+          ↓
+       Database
+          ↓
+      Store Cache
+          ↓
+       Return
+```
+
+The application controls when data is read from and written to the cache.
+
+---
+
+### 12. Cache Invalidation
+
+Now consider what happens when the underlying data changes.
+
+Suppose:
+
+```text
+Redis:
+Revenue = $1,000,000
+
+SQL:
+Revenue = $1,050,000
+```
+
+The cache is now stale.
+
+This is the **cache invalidation problem**.
+
+There are several ways to handle it.
+
+---
+
+### 13. Strategy 1 — TTL
+
+The simplest approach is **Time To Live (TTL)**.
+
+Example:
+
+```text
+Revenue Cache
+TTL = 5 minutes
+```
+
+After 5 minutes:
+
+```text
+Cache expires
+      ↓
+Next request
+      ↓
+Get fresh data
+      ↓
+Store new result in cache
+```
+
+This works well for analytics dashboards where a few minutes of stale data is acceptable.
+
+---
+
+### 14. Strategy 2 — Explicit Invalidation
+
+When data changes, explicitly remove the affected cache entry.
+
+Example:
+
+```text
+Order Updated
+     ↓
+Database Updated
+     ↓
+Invalidate:
+dashboard:revenue
+     ↓
+Next Request
+     ↓
+Generate Fresh Report
+     ↓
+Store in Cache
+```
+
+This gives fresher data but requires the application to know which cache keys are affected.
+
+---
+
+### 15. Strategy 3 — Event-Based Invalidation
+
+In a distributed system, we can use events.
+
+Example:
+
+```text
+Order Updated
+      ↓
+Database
+      ↓
+Publish Event
+      ↓
+Azure Service Bus
+      ↓
+Cache Invalidation Worker
+      ↓
+Redis
+      ↓
+Invalidate Affected Keys
+```
+
+For example:
+
+```text
+OrderUpdated
+```
+
+could invalidate:
+
+```text
+dashboard:revenue
+dashboard:orders
+dashboard:conversion
+```
+
+This is useful when multiple services depend on the same data.
+
+---
+
+### 16. What is Cache Stampede?
+
+Now suppose the cache expires at:
+
+```text
+10:00 AM
+```
+
+And 5,000 users request the same report at almost exactly 10:00 AM.
+
+All requests see:
+
+```text
+Cache MISS
+```
+
+Then:
+
+```text
+5,000 Requests
+       ↓
+5,000 SQL Queries
+       ↓
+Same Expensive Report
+       ↓
+SQL Server Overloaded
+```
+
+This is called:
+
+> **Cache Stampede**
+
+It is also commonly called:
+
+> **Thundering Herd**
+
+---
+
+### 17. Solution 1 — Distributed Lock
+
+When there is a cache miss, only one request should regenerate the data.
+
+Example:
+
+```text
+Request A
+Request B
+Request C
+Request D
+      ↓
+  Cache Miss
+      ↓
+Request A acquires Redis Lock
+      ↓
+Request A queries SQL
+      ↓
+Request A updates Redis
+      ↓
+Request A releases lock
+```
+
+Other requests can wait briefly and then read the newly populated cache.
+
+Instead of:
+
+```text
+5,000 SQL Queries
+```
+
+we get approximately:
+
+```text
+1 SQL Query
++
+5,000 Cache Reads
+```
+
+This dramatically reduces the load.
+
+---
+
+### 18. Solution 2 — TTL Jitter
+
+If many cache entries have exactly the same TTL, they may all expire together.
+
+Instead of:
+
+```text
+TTL = 5 minutes
+```
+
+we can add some randomness:
+
+```text
+Report A → 5m 10s
+Report B → 5m 25s
+Report C → 5m 05s
+Report D → 5m 40s
+```
+
+This spreads cache expiration over time.
+
+This technique is called:
+
+> **TTL Jitter**
+
+---
+
+### 19. Solution 3 — Background Refresh
+
+Instead of waiting until the cache expires, refresh it before expiration.
+
+For example:
+
+```text
+TTL = 10 minutes
+Refresh after = 8 minutes
+```
+
+At 8 minutes:
+
+```text
+Background Worker
+       ↓
+Generate Fresh Report
+       ↓
+Update Redis
+```
+
+Users continue receiving cached data while the refresh happens in the background.
+
+This avoids a large cache miss.
+
+---
+
+### 20. Solution 4 — Stale-While-Revalidate
+
+For analytics dashboards, perfectly real-time data may not always be necessary.
+
+For example:
+
+```text
+Data is 30 seconds old
+```
+
+may be completely acceptable.
+
+Instead of making users wait:
+
+```text
+Old Cached Data
+      ↓
+Return Immediately
+      ↓
+Refresh Cache in Background
+```
+
+This is called:
+
+> **Stale-While-Revalidate**
+
+It is especially useful for analytics dashboards.
+
+---
+
+### 21. Choosing the Cache TTL
+
+Different data can have different TTLs.
+
+| Data | Example TTL |
+|---|---:|
+| Static configuration | Hours |
+| Daily revenue | 5–15 minutes |
+| Hourly analytics | 1–5 minutes |
+| Near real-time metrics | Seconds |
+| User preferences | Longer / event-based |
+
+The correct TTL depends on the **business freshness requirement**.
+
+The important question is:
+
+> **How stale can the business tolerate this data being?**
+
+---
+---
+
+## How do you ensure an API endpoint is idempotent for retries when network failures occur during POST/PATCH requests?
+
+**Context:** .NET + SQL Server / Azure SQL + Distributed Systems
+
+---
+
+### 1. What is the Problem?
+
+Suppose the client sends:
+
+```http
+POST /api/orders
+```
+
+The server successfully creates the order:
+
+```text
+Client
+   |
+   | POST Order
+   v
+API
+   |
+   v
+SQL Server
+   |
+   v
+Order Created ✓
+```
+
+But the network fails **before the client receives the response**.
+
+The client doesn't know whether the operation succeeded.
+
+So it retries:
+
+```text
+POST /api/orders
+       |
+       v
+     Retry
+       |
+       v
+      API
+       |
+       v
+Creates another order ❌
+```
+
+Now we have:
+
+```text
+Order 1001
+Order 1002
+```
+
+even though the client intended to create only one order.
+
+This is why we need **idempotency**.
+
+---
+
+### 2. What Does Idempotency Mean?
+
+> If the same request is sent multiple times, the final result should be the same as if it was sent only once.
+
+For example:
+
+```text
+Request 1 → Create Order
+Request 2 → Same request
+Request 3 → Same request
+```
+
+We want:
+
+```text
+One Order Created ✓
+```
+
+not:
+
+```text
+Three Orders Created ❌
+```
+
+---
+
+### 3. Use an Idempotency Key
+
+The common solution for POST is an **Idempotency-Key**.
+
+The client generates a unique key:
+
+```http
+POST /api/orders
+Idempotency-Key: 8f7d-1234-abcd
+```
+
+Request:
+
+```json
+{
+  "customerId": 123,
+  "amount": 500
+}
+```
+
+The key represents one logical business operation.
+
+---
+
+### 4. Store the Idempotency Key
+
+We can create an idempotency table in SQL Server / Azure SQL:
+
+```sql
+CREATE TABLE IdempotencyRequests
+(
+    Id BIGINT IDENTITY PRIMARY KEY,
+    IdempotencyKey VARCHAR(100) NOT NULL,
+    RequestHash VARCHAR(256) NULL,
+    Status VARCHAR(20) NOT NULL,
+    ResponseStatusCode INT NULL,
+    ResponseBody NVARCHAR(MAX) NULL,
+    CreatedAt DATETIME2 NOT NULL
+);
+```
+
+Create a unique constraint/index:
+
+```sql
+CREATE UNIQUE INDEX UX_IdempotencyRequests_Key
+ON IdempotencyRequests(IdempotencyKey);
+```
+
+The unique constraint is important because two identical requests can arrive at exactly the same time.
+
+---
+
+### 5. First Request
+
+Client sends:
+
+```text
+Idempotency-Key = ABC123
+```
+
+API checks:
+
+```text
+Does ABC123 exist?
+       |
+      No
+       |
+       v
+Process request
+       |
+       v
+Create Order
+       |
+       v
+Store ABC123 + Response
+       |
+       v
+Return response
+```
+
+For example:
+
+```text
+OrderId = 5001
+Status = 201 Created
+```
+
+The idempotency record stores:
+
+```text
+ABC123
+OrderId = 5001
+Status = Completed
+```
+
+---
+
+### 6. Network Failure
+
+Suppose:
+
+```text
+API → Database ✓
+Order Created ✓
+
+API → Client
+       X
+Network Failure
+```
+
+The client doesn't receive the response.
+
+So it retries:
+
+```http
+POST /api/orders
+Idempotency-Key: ABC123
+```
+
+The API checks the key:
+
+```text
+ABC123 already exists?
+       |
+      YES
+       |
+       v
+Return stored response
+```
+
+It does **not create another order**.
+
+The client receives the same response:
+
+```json
+{
+  "orderId": 5001,
+  "status": "created"
+}
+```
+
+---
+
+### 7. Simple Flow
+
+```text
+             POST Request
+                  |
+                  v
+          Idempotency Key
+                  |
+                  v
+       Does key already exist?
+            /           \
+          YES            NO
+           |              |
+           v              v
+   Return saved       Process request
+      response              |
+                             v
+                       SQL Transaction
+                             |
+                             v
+                     Store result + key
+                             |
+                             v
+                       Return response
+```
+
+---
+
+### 8. Important: Handle Race Conditions
+
+A simple:
+
+```text
+Check if key exists
+       ↓
+If not, create
+```
+
+is not enough.
+
+Imagine two identical requests arrive simultaneously:
+
+```text
+Request A ──┐
+            ├──> API
+Request B ──┘
+```
+
+Both check:
+
+```text
+Does ABC123 exist?
+```
+
+Both may see:
+
+```text
+NO
+```
+
+Then both create the order.
+
+Therefore, we need **database-level protection**.
+
+Use:
+
+- Unique constraint/index on `IdempotencyKey`
+- Database transaction
+- Appropriate concurrency handling
+
+Conceptually:
+
+```text
+BEGIN TRANSACTION
+
+Claim IdempotencyKey
+        +
+Create Order
+        +
+Store Response
+
+COMMIT
+```
+
+The unique constraint ensures that only one request can successfully claim the same key.
+
+---
+
+### 9. What Happens to the Second Request?
+
+Suppose:
+
+```text
+Request A → ABC123
+Request B → ABC123
+```
+
+Request A wins:
+
+```text
+ABC123 → Processing
+```
+
+Request B detects that the key already exists or encounters the unique constraint.
+
+Depending on the implementation, Request B can:
+
+- Wait for Request A to complete
+- Read the completed idempotency record
+- Return the same response
+
+The important result is:
+
+```text
+One business operation
+One Order
+```
+
+---
+
+### 10. What About PATCH?
+
+PATCH is slightly different.
+
+Suppose:
+
+```http
+PATCH /api/users/123
+```
+
+Request:
+
+```json
+{
+  "email": "abc@example.com"
+}
+```
+
+If the operation means:
+
+> Set the email to this value.
+
+Then repeating it is naturally idempotent:
+
+```text
+PATCH → email = abc@example.com
+
+PATCH again → email = abc@example.com
+```
+
+The final state is the same.
+
+---
+
+### 11. Non-Idempotent PATCH
+
+Consider:
+
+```text
+PATCH
+balance = balance + 100
+```
+
+If the request is retried:
+
+```text
+100 → 200
+```
+
+and then:
+
+```text
+200 → 300
+```
+
+The same logical operation has been applied twice.
+
+Therefore, for non-idempotent updates, additional protection is required.
+
+---
+
+### 12. Optimistic Concurrency for PATCH
+
+For resource updates, we can combine **idempotency + optimistic concurrency**.
+
+SQL Server / Azure SQL can use `rowversion`.
+
+Example:
+
+```text
+User
+Id = 123
+Name = Swapnil
+RowVersion = 5
+```
+
+The client reads the resource:
+
+```text
+RowVersion = 5
+```
+
+Then sends:
+
+```http
+PATCH /api/users/123
+If-Match: "5"
+Idempotency-Key: ABC123
+```
+
+The API updates only if the version is still `5`.
+
+Conceptually:
+
+```sql
+UPDATE Users
+SET Name = 'Swapnil Bhoir'
+WHERE Id = 123
+AND RowVersion = 5;
+```
+
+If another request already updated the user:
+
+```text
+Current RowVersion = 6
+```
+
+then the update fails.
+
+We can return an appropriate concurrency response such as:
+
+```text
+409 Conflict
+```
+
+or:
+
+```text
+412 Precondition Failed
+```
+
+when using `If-Match` / ETag semantics.
+
+---
+
+### 13. Idempotency vs Optimistic Concurrency
+
+These solve **different problems**.
+
+### Idempotency
+
+Protects against:
+
+> **The same request being retried.**
+
+Example:
+
+```text
+POST
+ ↓
+Network Failure
+ ↓
+Retry
+```
+
+The same operation should not happen twice.
+
+---
+
+### Optimistic Concurrency
+
+Protects against:
+
+> **Different requests modifying the same resource at the same time.**
+
+Example:
+
+```text
+User A reads Version 5
+User B reads Version 5
+
+User A updates → Version 6
+User B updates → Conflict
+```
+
+Therefore:
+
+```text
+Idempotency
+    ↓
+Same request repeated
+
+
+Optimistic Concurrency
+    ↓
+Different updates competing
+```
+
+We can use both together.
+
+---
+
+### 14. What Should We Store?
+
+A robust idempotency record can contain:
+
+```text
+IdempotencyKey
+RequestHash
+Status
+ResponseStatusCode
+ResponseBody
+CreatedAt
+```
+
+### Why store RequestHash?
+
+Suppose the client sends:
+
+```text
+Idempotency-Key: ABC123
+```
+
+First request:
+
+```json
+{
+  "amount": 100
+}
+```
+
+Then it accidentally retries with:
+
+```json
+{
+  "amount": 500
+}
+```
+
+Same key but different request.
+
+We should reject this because the idempotency key represents a different request.
+
+For example:
+
+```text
+400 Bad Request
+```
+
+---
+
+### 15. How Long Should We Keep Idempotency Keys?
+
+We don't necessarily need to store them forever.
+
+For example:
+
+```text
+Idempotency Key
+      ↓
+Retention / TTL
+      ↓
+24 hours
+```
+
+The exact retention depends on the business requirement.
+
+For financial or critical operations, the retention period may need to be longer.
+
+---
+
+### 16. Where Should the Idempotency Store Live?
+
+Since our context is:
+
+```text
+.NET
+SQL Server / Azure SQL
+```
+
+we can store idempotency records in SQL Server.
+
+For business-critical operations, this is useful because we can keep the idempotency record and business operation within the same database transaction.
+
+Conceptually:
+
+```text
+SQL Transaction
+      |
+      +---- Idempotency Record
+      |
+      +---- Order
+```
+
+This gives us strong consistency between:
+
+- The idempotency state
+- The actual business operation
+
+For very high-throughput scenarios, Redis can also be used for short-lived idempotency tracking, but it needs careful design if the business operation itself is stored in SQL Server.
+
+---
+
+### 17. Natural Idempotency
+
+Sometimes we can design the API itself to be naturally idempotent.
+
+For example:
+
+```http
+PUT /api/users/123
+```
+
+Request:
+
+```json
+{
+  "name": "Swapnil"
+}
+```
+
+Sending this multiple times results in the same final state:
+
+```text
+Name = Swapnil
+```
+
+`PUT` is generally designed to be idempotent.
+
+But:
+
+```http
+POST /api/orders
+```
+
+usually means:
+
+> Create a new resource.
+
+Repeated POST requests can create multiple resources.
+
+Therefore POST commonly needs an **Idempotency-Key** when retries are possible.
+
+---
+---
+
+## How would you safely refactor a monolithic service while continuing to ship features?
+
+1. **Understand the existing system**
+   - Review architecture, modules, database, dependencies, and critical business flows.
+   - Check production issues and logs.
+
+2. **Identify high-risk areas**
+   - Find the most problematic or frequently changed parts.
+   - Don't try to fix everything at once.
+
+3. **Add tests first**
+   - Add unit/integration tests around important existing behavior.
+   - This gives us confidence while refactoring.
+
+4. **Prioritize technical debt**
+   - Fix issues based on **business impact and risk**.
+   - Start with areas that cause performance, reliability, or maintainability problems.
+
+5. **Refactor incrementally**
+   - Make small changes instead of rewriting the whole application.
+   - Keep each change independently deployable.
+
+6. **Keep new features clean**
+   - New features should follow the improved architecture and coding standards.
+   - Avoid adding more technical debt.
+
+7. **Use feature flags when needed**
+   - Deploy new/refactored functionality safely.
+   - Enable it gradually and roll back quickly if needed.
+
+8. **Monitor after changes**
+   - Use logs, Application Insights, metrics, and alerts.
+   - Watch for performance or production issues.
+
+9. **Repeat continuously**
+   - Technical debt reduction should be an ongoing process, not a one-time rewrite.
+
+---
+---
+
+## Severe Production Outage — Example Answer
+
+**1. Detect the issue**
+- Application Insights / Azure Monitor showed a sudden increase in **5xx errors and response time**.
+- Users were unable to complete important API operations.
+
+**2. Identify the root cause**
+- I checked logs using the **Correlation ID / Trace ID**.
+- Compared the failure time with recent deployments and configuration changes.
+- Application logs showed that a particular **SQL query was taking much longer than normal**.
+- Execution plan showed a missing/inefficient index, causing a large table scan.
+
+**3. Immediate mitigation**
+- First, I focused on restoring service rather than immediately fixing everything.
+- Rolled back the recent deployment if it was related.
+- If required, temporarily disabled the affected feature using a feature flag.
+- Reduced load and monitored the system while the service recovered.
+
+**4. Permanent fix**
+- Optimized the SQL query and added the appropriate index.
+- Tested it with production-like data before deployment.
+- Deployed the fix gradually and monitored the application.
+
+**5. Prevent recurrence**
+- Added Application Insights alerts for:
+  - High response time
+  - Increased 5xx errors
+  - Database query duration
+- Added better logging and correlation IDs.
+- Added performance testing for critical queries.
+- Documented the incident and created a **runbook** for similar failures.
+
+---
+---
+
+## How do you balance feature delivery vs technical debt/security?
+
+1. **Understand the business priority**
+   - Discuss with the Product Manager why the feature is important.
+   - Understand deadlines, customer impact, and business value.
+
+2. **Separate critical work from optional work**
+   - **Security vulnerabilities, production risks, and compliance issues** usually take priority over normal feature work.
+   - Technical debt should be prioritized based on its impact.
+
+3. **Explain the engineering impact in business terms**
+   - Don't simply say, *"We need time for refactoring."*
+   - Explain the risk:
+     - Performance problems
+     - Production incidents
+     - Security risk
+     - Slower future development
+     - Higher maintenance cost
+
+4. **Quantify the risk where possible**
+   - Example:
+   > "This security issue has a high severity and could expose customer data."
+   - This makes the trade-off easier for the business to understand.
+
+5. **Find a balanced plan**
+   - Instead of stopping feature development completely, split the work.
+   - Example:
+   
+   ```text
+   70% → New Features
+   20% → Technical Debt
+   10% → Security / Reliability
+   ```
+   
+   The exact percentage depends on the situation.
+
+6. **Make technical debt part of the backlog**
+   - Create proper tickets with impact, effort, and priority.
+   - Review them regularly with Product.
+
+7. **Don't compromise critical security**
+   - If there is a serious security vulnerability, I would clearly communicate the risk and recommend fixing it before continuing with lower-priority features.
+
+8. **Review priorities continuously**
+   - Priorities can change based on production issues, customer needs, security findings, or deadlines.
+----
+----
+
+## Balance thoroughness with team velocity
+
+1. **Focus on important things first**
+   - Correctness
+   - Security
+   - Performance
+   - Maintainability
+   - Business logic
+
+2. **Don't block PRs over minor things**
+   - Formatting, naming preferences, or small style issues should be handled by linters/analyzers where possible.
+
+3. **Keep PRs small**
+   - Smaller PRs are easier and faster to review.
+   - Avoid mixing feature changes with large refactoring unless necessary.
+
+4. **Automate checks**
+   - Use CI/CD for:
+     - Build
+     - Unit tests
+     - Code quality
+     - Security scanning
+     - Formatting/linting
+
+5. **Give clear and actionable feedback**
+   - Explain **what is wrong, why it matters, and what could be improved**.
+
+6. **Don't over-review**
+   - The goal is not to find every possible imperfection.
+   - The goal is to prevent important problems and maintain code quality.
+
+---
+
+### 2. If a team member submits poor-quality code
+
+1. **Review the code, not the person**
+   - Keep feedback professional and objective.
+
+2. **Explain the reason**
+   - Instead of:
+     > "This code is bad."
+   - Say:
+     > "This query executes inside the loop, which can cause multiple database calls. Can we fetch the required data in one query?"
+
+3. **Separate blocking vs non-blocking feedback**
+
+   ```text
+   Security / Bug / Data issue → Block PR
+   Performance / Architecture   → Usually discuss
+   Style / Minor improvement    → Non-blocking
+   ```
+
+4. **Help the developer improve**
+   - If the same problems happen repeatedly, discuss them directly and share examples or best practices.
+
+5. **Use pair programming when useful**
+   - For someone struggling with a particular area, working together can be more effective than leaving many PR comments.
+
+6. **Look for the root cause**
+   - Maybe requirements were unclear, the developer doesn't know the pattern, or the codebase itself is difficult to understand.
+---
+---
+
+## To process millions of records
+
+### 1. Sequential processing — simplest
+
+```csharp
+foreach (var record in records)
+{
+    await ProcessRecordAsync(record);
+}
+```
+
+**Pros**
+- Simple
+- Easy to control
+- Easy to debug
+
+**Cons**
+- Slow for millions of records
+- One record at a time
+
+Use when volume is small or processing is lightweight.
+
+---
+
+### 2. Parallel processing / `Task.WhenAll`
+
+If records are independent:
+
+```csharp
+var tasks = records.Select(record =>
+    ProcessRecordAsync(record));
+
+await Task.WhenAll(tasks);
+```
+
+This can process multiple records concurrently.
+
+But **don't do this blindly for millions of records**.
+
+This:
+
+```csharp
+Task.WhenAll(millionsOfTasks)
+```
+
+can create huge memory, database, connection-pool, and API pressure.
+
+Instead, **limit concurrency**.
+
+---
+
+### 3. Bounded parallelism — usually better
+
+For example, process 20 at a time:
+
+```csharp
+var options = new ParallelOptions
+{
+    MaxDegreeOfParallelism = 20
+};
+
+await Parallel.ForEachAsync(
+    records,
+    options,
+    async (record, cancellationToken) =>
+    {
+        await ProcessRecordAsync(record, cancellationToken);
+    });
+```
+
+Conceptually:
+
+```text
+1,000,000 records
+       |
+       v
+   Batch/Queue
+       |
+       v
++------+------+------+
+| Worker | Worker | Worker |
+|   1    |   2    |   3    |
++------+------+------+
+       |
+       v
+   Database/API
+```
+
+This is much safer than starting millions of tasks.
+
+---
+
+### 4. Batch processing
+
+Instead of:
+
+```text
+1 record → API call
+1 record → API call
+1 record → API call
+```
+
+send batches:
+
+```text
+1000 records → API
+1000 records → API
+1000 records → API
+```
+
+Example:
+
+```csharp
+foreach (var batch in records.Chunk(1000))
+{
+    await ProcessBatchAsync(batch);
+}
+```
+
+This can dramatically reduce:
+
+- HTTP calls
+- Database calls
+- Serialization overhead
+- Network overhead
+
+For millions of records, **batching is usually one of the first things I'd consider.**
+
+---
+
+### 5. Queue-based processing — best for large/long-running workloads
+
+Instead of keeping the API request open:
+
+```text
+Client
+  |
+  | Millions of records
+  v
+API
+  |
+  v
+Queue
+  |
+  +---- Worker 1
+  +---- Worker 2
+  +---- Worker 3
+  +---- Worker 4
+  |
+  v
+Database
+```
+
+For Azure, you could use:
+
+- **Azure Service Bus** — business messages/work items
+- **Azure Storage Queue** — simpler background work
+- **Azure Event Hubs** — very high-volume event streaming
+
+The API accepts the work and returns something like:
+
+```http
+202 Accepted
+```
+
+Then background workers process the records.
+
+### Why this is good
+
+If you suddenly receive:
+
+```text
+5 million records
+```
+
+the queue acts as a **buffer**.
+
+Workers process at a controlled rate.
+
+You can also:
+
+- Retry failed messages
+- Use Dead Letter Queue
+- Scale workers horizontally
+- Track processing status
+- Avoid API timeout
+
+---
+
+### 6. Bulk database operations
+
+If the final destination is SQL Server, don't necessarily insert records one by one.
+
+Instead of:
+
+```text
+Record → INSERT
+Record → INSERT
+Record → INSERT
+```
+
+use bulk operations:
+
+```text
+1000/10000 records
+       ↓
+Bulk Insert
+       ↓
+SQL Server
+```
+
+In .NET/SQL Server, options include:
+
+```csharp
+SqlBulkCopy
+```
+
+or EF Core bulk-oriented approaches/libraries depending on the project.
+
+For millions of records, this can be **far more efficient** than individual INSERT statements.
+
+---
+
+### 7. Producer/Consumer pattern
+
+Another good architecture is:
+
+```text
+             Producer
+                |
+                v
+          Bounded Queue
+          /     |     \
+         v      v      v
+      Worker Worker Worker
+         |      |      |
+         +------+------+
+                |
+                v
+             SQL DB
+```
+
+The producer reads records and workers process them concurrently.
+
+The important part is a **bounded queue**.
+
+It prevents:
+
+```text
+Producer → unlimited records → Memory explosion
+```
+
+---
+
+### 8. Multi-threading vs async
+
+This is an important interview distinction.
+
+**`async/await`** is generally useful for **I/O-bound work**:
+
+```text
+API call
+Database call
+File read
+HTTP request
+```
+
+It allows the thread to be released while waiting.
+
+**Multithreading / parallelism** is more useful for **CPU-bound work**:
+
+```text
+Complex calculation
+Image processing
+Encryption
+Large data transformation
+```
+
+So if your processing is:
+
+```text
+Read record
+   ↓
+Call API
+   ↓
+Save SQL
+```
+
+I would generally focus on:
+
+```text
+Async + Batching + Bounded Concurrency
+```
+
+rather than simply creating more threads.
+
+---
+
+### What I would choose for millions of records
+
+For a production system, my preferred architecture would usually be:
+
+```text
+             Input
+               |
+               v
+          .NET API
+               |
+               v
+        Validate Request
+               |
+               v
+        Azure Service Bus
+               |
+        +------+------+------+
+        |      |      |      |
+        v      v      v      v
+      Worker Worker Worker Worker
+        |      |      |      |
+        +------+------+------+
+               |
+          Batch Processing
+               |
+               v
+          SQL Server
+               |
+               v
+        Processing Status
+```
+
+Workers would use **bounded concurrency**, for example:
+
+```text
+10–50 concurrent operations
+```
+
+depending on:
+
+- CPU
+- DB connection pool
+- API limits
+- SQL Server capacity
+- downstream service limits
+
+I would **measure and tune this number**, not hard-code a huge value.
+
+---
+
+### What about millions of records in one API request?
+
+I would **avoid**:
+
+```http
+POST /api/process
+```
+
+with:
+
+```text
+5,000,000 records
+```
+
+because you can run into:
+
+- Request timeout
+- Huge memory consumption
+- Large HTTP payload
+- Serialization overhead
+- Database pressure
+- Difficult retry handling
+- Difficult failure recovery
+
+Instead:
+
+```text
+Client
+  |
+  | Upload file / batches
+  v
+API
+  |
+  v
+Queue
+  |
+  v
+Workers
+  |
+  v
+Database
+```
+
+The API can return:
+
+```http
+202 Accepted
+```
+
+with a:
+
+```text
+JobId
+```
+
+Then the client can check:
+
+```http
+GET /api/jobs/{jobId}
+```
+
+and see:
+
+```json
+{
+  "jobId": "12345",
+  "status": "Processing",
+  "total": 5000000,
+  "processed": 3200000,
+  "failed": 120
+}
+```
+---
+---
+
